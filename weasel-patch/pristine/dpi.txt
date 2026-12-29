@@ -1,0 +1,1 @@
+aware=True dpi=2 scale=2 bounds={X=0,Y=0,Width=2880,Height=1800} wa={X=0,Y=0,Width=2880,Height=1704}

@@ -63,24 +63,27 @@ if (Test-Path $ico) { Copy-Item $ico $payload -Force }
 
 # ---------- 输入法本体：真正的 TSF 输入法（进系统输入法列表 + 能打拼音） ----------
 # 组装逻辑（取原始件 → 品牌化 → 桩程序 → 词库方案 → 注册表模板）都在 weasel-patch\build-ime.ps1
+# 基线默认用仓库自带的 weasel-patch\pristine\（上游 0.18.0 原样件全集 + 词库），
+# 这样本机、干净机、评审者解压源码包后走的都是同一条构建路径。
 $baseline = $env:RIME_BASELINE
-if (-not $baseline) { $baseline = "C:\Program Files\Rime\weasel-0.18.0" }
-$imeDir = Join-Path $payload "ime"
-if (Test-Path $baseline) {
-  Write-Host "收集输入法本体…"
-  $bp = @{
-    RepoRoot    = $here
-    BaselineDir = $baseline
-    OutDir      = $imeDir
-    StubExe     = (Join-Path $out "WeaselDeployer.exe")
-  }
-  # 本机构建时基线目录里的二进制已经是改造版，直接沿用，保证打的包和上一版一致；
-  # 给外部重建留口子：设 RIME_BASELINE 指向纯净上游安装目录就会重新打补丁。
-  if (-not $env:RIME_BASELINE) { $bp.NoRepatch = $true }
-  & (Join-Path $here "weasel-patch\build-ime.ps1") @bp
-} else {
-  Write-Host "跳过输入法本体：找不到 $baseline（可用 RIME_BASELINE 指定基线目录，安装包将不含输入法）" -ForegroundColor Yellow
+if (-not $baseline) { $baseline = Join-Path $here "weasel-patch\pristine" }
+if (-not (Test-Path -LiteralPath $baseline)) {
+  Write-Host "找不到构建基线：$baseline" -ForegroundColor Red
+  Write-Host "源码包应自带 weasel-patch\pristine\；若被删，请从 Weasel 0.18.0 官方安装包补齐（清单见 weasel-patch\README.md）。"
+  exit 1
 }
+$imeDir = Join-Path $payload "ime"
+Write-Host "收集输入法本体（基线：$baseline）…"
+$bp = @{
+  RepoRoot    = $here
+  BaselineDir = $baseline
+  OutDir      = $imeDir
+  StubExe     = (Join-Path $out "WeaselDeployer.exe")
+}
+# 默认每次都从 pristine 重新打补丁：产物不依赖构建机上残留的改造版，才有可复现性。
+# 只有显式设 LANGYU_NOREPATCH=1 才沿用基线里已改造的二进制（给特殊场合留的口子）。
+if ($env:LANGYU_NOREPATCH -eq "1") { $bp.NoRepatch = $true }
+& (Join-Path $here "weasel-patch\build-ime.ps1") @bp
 
 Write-Host "打包 payload.zip…"
 $zip = Join-Path $here "build\payload.zip"

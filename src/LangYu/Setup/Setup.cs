@@ -562,7 +562,7 @@ namespace LangYuSetup
             lTitle.SetBounds(96, 30, 300, 34);
 
             var ver = new Label();
-            ver.Text = "v1.5.3 · GNU GPL v3";
+            ver.Text = "v1.5.4 · GNU GPL v3";
             ver.Font = new Font("Microsoft YaHei UI", 8.5F);
             ver.ForeColor = Color.FromArgb(152, 160, 176);
             ver.BackColor = Color.Transparent;
@@ -579,7 +579,7 @@ namespace LangYuSetup
             var card = new Card();
             card.SetBounds(32, 132, 536, 112);
             string[] pts = new string[] {
-                "①   装到 C:\\Program Files\\狼语输入法（约 30 MB）",
+                "①   装到 C:\\Program Files\\狼语输入法（约 26 MB）",
                 "②   装完在 Win+Space 里选「狼语输入法」，直接打拼音",
                 "③   安装需要管理员授权，会弹一次确认"
             };

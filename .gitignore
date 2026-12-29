@@ -32,3 +32,6 @@ desktop.ini
 
 # 第三方运行库（按 build.ps1 提示自行放入，不随仓库分发）
 lib/
+
+# 发布产物（安装包/源码包体积大，不入库；发布用 releases 附件）
+dist/

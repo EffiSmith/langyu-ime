@@ -20,12 +20,25 @@
 
 | 文件 | 上游大小 | 发布大小 | 改动 |
 | --- | --- | --- | --- |
-| `weaselx64.dll` | 1 076 736 | 2 126 336 | 品牌串替换（小狼毫→狼语）、内嵌图标组替换 |
-| `weasel.dll`（32 位） | 935 424 | 1 985 024 | 同上 |
-| `WeaselServer.exe` | 2 232 320 | 3 836 928 | 品牌串替换、托盘/程序图标组替换 |
+| `weaselx64.dll` | 1 076 736 | 1 111 040 | 品牌串替换（小狼毫→狼语）、内嵌图标组替换 |
+| `weasel.dll`（32 位） | 935 424 | 969 728 | 同上 |
+| `WeaselServer.exe` | 2 232 320 | 2 266 112 | 品牌串替换、托盘/程序图标组替换 |
 | `WeaselDeployer.console.exe` | 1 200 128 | 1 200 128 | **未改**，上游原版，只当成命令行部署器用 `/deploy` |
 | `WeaselDeployer.exe` | — | 39 424 | **不是上游文件**，是狼语自己的桩程序，源码见 `src/LangYu/Tools/WeaselDeployerStub.cs` |
-| `rime.dll` / `WinSparkle.dll` / `dpi.txt` / `README.txt` / `start_service.bat` | — | 原样 | 未改 |
+
+`WeaselServer.exe` 改完比原版大 33 792 B、两个 dll 各大约 34 KB，全部来自新图标组（9 个尺寸档位），代码段一个字节没动。
+
+原样随包、未做任何改动的上游文件（`pristine\` 里都有原件可比）：
+
+| 文件 | 大小 | 作用 |
+| --- | --- | --- |
+| `rime.dll` | 4 098 560 | **Rime 输入法引擎本体**，缺了装上去只能打字母 |
+| `WinSparkle.dll` | 2 865 664 | 上游的更新检查组件 |
+| `WeaselLanguageProfile.ps1` | 5 583 | 往系统语言列表注册输入法 |
+| `dpi.txt` | 100 | 上游 DPI 配置 |
+| `README.txt` | 4 642 | 上游说明 |
+| `start_service.bat` / `stop_service.bat` | 37 / 33 | 起停服务进程 |
+| `data\`（55 个文件，14.3 MB） | — | Rime 输入方案与词典（luna_pinyin、cangjie5、stroke、terra_pinyin、zhuyin、essay 等），另加本项目自带的 `langyu_pinyin.schema.yaml` 与收敛后的 `default.yaml` |
 
 不再随包的文件：`WeaselSetup.exe`（上游设置程序，本产品用工作台替代）、`uninstall.exe`（上游 NSIS 卸载器，本产品有自己的卸载程序）。
 
@@ -34,31 +47,33 @@
 | 脚本 | 作用 |
 | --- | --- |
 | `patch-strings.ps1` | 按 UTF-16LE 字节模式替换中文品牌串；替换串不长于原串，余位补 `0x0000`，不改文件结构 |
-| `patch-icons.ps1` | 用 `BeginUpdateResource / UpdateResource` 把 `assets\langyu.ico` 的全部尺寸写进 `RT_ICON` + `RT_GROUP_ICON` |
-| `build-ime.ps1` | 组装整个 `ime\` 目录：取原始件 → 跑上面两个脚本 → 放桩程序 → 铺词库与方案 → 放注册表模板 |
+| `patch-icons.ps1` | 用 `BeginUpdateResource / UpdateResource` 把 `assets\langyu.ico` 的 9 个尺寸写进 `RT_ICON` + `RT_GROUP_ICON` |
+| `build-ime.ps1` | 组装整个 `ime\` 目录：取原始件 → 跑上面两个脚本 → 放桩程序 → 铺词库与方案 → 放注册表模板 → 自检 |
+
+`build-ime.ps1` 里任何上游原样件缺失都会**直接报错中止**，不会静默跳过后打出一个装上去不能用的包。
 
 ## 四、怎么复现
 
-前提：一台装过官方 Weasel 0.18.0 的 Windows（目录一般是 `C:\Program Files\Rime\weasel-0.18.0`），或者直接解压官方 0.18.0 安装包到任意目录。
+不需要另装官方小狼毫：源码包里的 `pristine\` 已经带齐了上游 0.18.0 的全部原样件（二进制 + `rime.dll` + 脚本 + 整套 `data` 词库）。
 
 ```powershell
 cd langyu-ime
 pwsh -File weasel-patch\build-ime.ps1 `
-     -BaselineDir "C:\Program Files\Rime\weasel-0.18.0" `
-     -OutDir ".\build\payload\ime"
+     -BaselineDir ".\weasel-patch\pristine" `
+     -OutDir ".\build\payload\ime" `
+     -StubExe ".\build\out\WeaselDeployer.exe"
 ```
+
+或者更省事，直接跑仓库根的 `build.ps1`，它默认就用 `weasel-patch\pristine\` 当基线并从原件重打补丁。
 
 检查点：
 
-- `ime\weaselx64.dll` 里能搜到 `狼语输入法` 的 UTF-16LE 字节，搜不到 `小狼毫`
-- `ime\WeaselServer.exe` 的图标在资源管理器里是狼耳
-- `ime\data\langyu_pinyin.schema.yaml` 在位，`data\default.yaml` 的 `schema_list` 只有 `langyu_pinyin`
+- `ime\` 下必须有 12 个文件，其中最关键的三个是 `rime.dll`、`weaselx64.dll`、`weasel.dll`
+- `ime\weaselx64.dll` 里能搜到 `狼语` 的 UTF-16LE 字节，搜不到 `小狼毫`
+- `ime\WeaselServer.exe` 的图标在资源管理器里是狼耳朵
+- `ime\data\` 有 55 个文件，`data\langyu_pinyin.schema.yaml` 在位，`data\default.yaml` 的 `schema_list` 只有 `langyu_pinyin`
 
-**关于体积**：上面表格里的「发布大小」是实际发布文件的字节数，不等于用当前 `assets\langyu.ico` 重放得到的大小。改造过程中换过几版图标套图（尺寸档位不同），后打的图标组比现在这张 ico 大，所以重新执行脚本得到的文件在体积上会和发布版不同，功能与外观一致。要逐字节复现发布版，用 `-NoRepatch` 直接沿用构建机里已经改造好的那份：
-
-```powershell
-pwsh -File weasel-patch\build-ime.ps1 -BaselineDir "C:\Program Files\Rime\weasel-0.18.0" -OutDir ".\build\payload\ime" -NoRepatch
-```
+**关于体积**：上面表格里的「发布大小」就是用当前 `pristine\` + 当前 `assets\langyu.ico` 跑一遍脚本得到的字节数，可以逐字节复现（v1.5.4 起本机构建也走这条路径，不再沿用旧包里的二进制）。早期版本（v1.5.3 及以前）的 `ime\` 是在已经改造过的文件上二次打补丁得到的，图标组叠了多轮，体积偏大 1 MB 左右，功能一样但属于脏产物，已在 v1.5.4 清理。
 
 ## 五、为什么不做源码级重建
 
@@ -66,6 +81,6 @@ pwsh -File weasel-patch\build-ime.ps1 -BaselineDir "C:\Program Files\Rime\weasel
 
 1. 上游 0.18.0 源码（上面的链接）
 2. 本目录的两个补丁脚本（唯一改动了文件内容的东西）
-3. `pristine\` 里的原始二进制（用于比对与作为补丁输入）
+3. `pristine\` 里的原始二进制、原样件与词库（补丁的输入，也是比对基准）
 
 如果你只接受「源码就地编译出来的二进制」，那这条路走不通，请不要使用本项目分发的输入法本体，改用官方小狼毫，然后把狼语当作语音输入辅助工具使用。

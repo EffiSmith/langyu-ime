@@ -142,9 +142,16 @@ assets/                    图标等资源
 | 上游基线源码 | <https://github.com/rime/weasel/tree/0.18.0> |
 | 改造方向 | 把 C++ 实现的界面与交互层，改写为独立的 C# 语音输入层 + WebView2 工作台；输入法内核仍由 Rime 提供 |
 | 新增部分 | 语音输入（双引擎）、文本管线、场合感知、候选位置记忆、Rime 配置桥接、单文件安装器 |
-| 分发边界 | **不随包分发上游的可执行文件与源码**，与上游以进程间互操作配合 |
+| 分发边界 | 随包分发**改造过的上游 Weasel 二进制组件**（含 `rime.dll` 引擎、`WinSparkle.dll`、托盘服务进程与词库）；改造方法与对应源码全部公开在 `weasel-patch\` |
 
-按 GPLv3 要求，本项目的完整对应源码随二进制一同提供（`langyu-src-v1.5.3.zip` 与公开仓库 <https://atomgit.com/gcw_8Mf8PeHV/langyu-ime>），构建可复现，步骤见 [docs/构建说明.md](docs/构建说明.md)。完整声明见 [NOTICE.md](NOTICE.md)，许可全文见 [LICENSE](LICENSE)。
+按 GPLv3 要求，本项目的完整对应源码随二进制一同提供（`langyu-src-v1.5.4.zip` 与公开仓库 <https://atomgit.com/gcw_8Mf8PeHV/langyu-ime>），步骤见 [docs/构建说明.md](docs/构建说明.md)。完整声明见 [NOTICE.md](NOTICE.md)，许可全文见 [LICENSE](LICENSE)。
+
+可复现性说明（别把它理解成“安装包能逐字节复现”）：
+
+- **逐字节一致**：输入法本体的全部文件 —— `weaselx64.dll`（1 111 040 B）、`weasel.dll`（969 728 B）、`WeaselServer.exe`（2 266 112 B）、`rime.dll`、`WinSparkle.dll`、`data\` 整个目录。它们由 `weasel-patch\pristine\` 里的上游原样件跑 `patch-strings.ps1` + `patch-icons.ps1` 现场生成，SHA256 可对。
+- **体积一致、字节不同**：`狼语输入法.exe`（157 184 B）与部署器桩（39 424 B）。两次编译差 47 个字节，位置在 PE 校验和与程序集 MVID，代码段完全相同——这是 `csc` 的必然行为，不代表内容有差异。
+- **会浮动**：`狼语输入法安装程序.exe` 发布版 11 884 032 B，重建通常差几百字节到几十 KB，来自 `payload.zip` 压缩流。
+- **前提**：`weasel-patch\pristine\` 必须完整（源码包里带齐了，删了就得从 Weasel 0.18.0 官方安装包补回，见 `weasel-patch\README.md` 的清单）。
 
 ---
 

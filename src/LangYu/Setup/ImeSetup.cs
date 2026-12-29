@@ -68,6 +68,36 @@ namespace LangYuSetup
         static string RunSubKey { get { return @"SOFTWARE\Microsoft\Windows\CurrentVersion\Run"; } }
         static string RunBackupFile { get { return Path.Combine(BackupDir, "hklm-run-weaselserver.txt"); } }
 
+        /// <summary>
+        /// 判断某个待接管的项当前是不是本程序自己写进去的。
+        /// 是的话绝不能导出成“原件备份”——那等于把自己当原件，卸载时原样导回，卸载不干净。
+        /// 升级重装、或备份目录被删过再装，都会踩这一条。
+        /// </summary>
+        static bool IsOurReg(int i)
+        {
+            string tipSub = @"SOFTWARE\Microsoft\CTF\TIP\" + Clsid + @"\LanguageProfile\0x00000804\" + ProfileGuid;
+            try
+            {
+                string slug = TakeoverSlugs[i];
+                if (slug == "rime-weasel") return RegContains(@"SOFTWARE\WOW6432Node\Rime\Weasel", "InstallDir", "狼语");
+                // 两个 CLSID 视图的 InprocServer32 都指向 System32\weasel.dll，和上游一模一样，
+                // 无法单凭它区分；它们和 TIP 是同一批写入，用 TIP 的归属代表整组。
+                return RegContains(tipSub, "Description", "狼语");
+            }
+            catch { return false; }
+        }
+
+        static bool RegContains(string subKey, string name, string needle)
+        {
+            using (var k = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(subKey))
+            {
+                if (k == null) return false;
+                object v = k.GetValue(name);
+                if (v == null) return false;
+                return v.ToString().IndexOf(needle, StringComparison.Ordinal) >= 0;
+            }
+        }
+
         /// <summary>导出将被接管的注册表项。已存在的备份不覆盖，避免重复安装时把改造版当成原件。</summary>
         static void BackupReg()
         {
@@ -78,7 +108,18 @@ namespace LangYuSetup
                 {
                     string file = Path.Combine(RegBackupDir, TakeoverSlugs[i] + ".reg");
                     string mark = Path.Combine(RegBackupDir, TakeoverSlugs[i] + ".absent");
-                    if (File.Exists(file) || File.Exists(mark)) continue;
+                    string self = Path.Combine(RegBackupDir, TakeoverSlugs[i] + ".self");
+                    if (File.Exists(file) || File.Exists(mark) || File.Exists(self)) continue;
+
+                    if (IsOurReg(i))
+                    {
+                        // 装之前这些项就已经是狼语写的（之前装过、或首次安装时备份目录被清掉），
+                        // 没有真正的“原件”可备份，记 .self，卸载时直接清掉自己写的这部分。
+                        try { File.WriteAllText(self, "", Encoding.UTF8); } catch { }
+                        try { if (File.Exists(file)) File.Delete(file); } catch { }
+                        continue;
+                    }
+
                     string outp;
                     if (RunReg("export \"" + TakeoverKeys[i] + "\" \"" + file + "\" /y", out outp))
                     {
@@ -104,6 +145,7 @@ namespace LangYuSetup
                 {
                     string file = Path.Combine(RegBackupDir, TakeoverSlugs[i] + ".reg");
                     string mark = Path.Combine(RegBackupDir, TakeoverSlugs[i] + ".absent");
+                    string self = Path.Combine(RegBackupDir, TakeoverSlugs[i] + ".self");
                     if (File.Exists(file))
                     {
                         string outp;
@@ -120,8 +162,10 @@ namespace LangYuSetup
                     else
                     {
                         DeleteKey(TakeoverKeys[i]);
+                        if (File.Exists(self)) notes.Add("已清除 " + TakeoverSlugs[i] + "（装之前就是狼语自己写的，没有原件可还原）");
                     }
                     try { if (File.Exists(mark)) File.Delete(mark); } catch { }
+                    try { if (File.Exists(self)) File.Delete(self); } catch { }
                 }
                 catch (Exception ex) { notes.Add("还原注册表 " + TakeoverSlugs[i] + " 失败：" + ex.Message); }
             }

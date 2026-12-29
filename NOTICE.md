@@ -1,6 +1,6 @@
 # NOTICE — 狼语输入法 (LangYu)
 
-**版本**：v1.5.3
+**版本**：v1.5.4
 **版权**：Copyright (C) 2026 EffiSmith
 **许可**：GNU General Public License v3.0（全文见 `LICENSE`）
 
@@ -50,12 +50,13 @@
 
 | 文件 | 上游字节数 | 随包字节数 | 做了什么 |
 | --- | --- | --- | --- |
-| `weaselx64.dll`（64 位 TSF 组件） | 1 076 736 | 2 126 336 | UTF-16LE 品牌串替换（"小狼毫" → "狼语"）；替换内嵌图标资源组 |
-| `weasel.dll`（32 位 TSF 组件） | 935 424 | 1 985 024 | 同上 |
-| `WeaselServer.exe`（输入法服务/托盘） | 2 232 320 | 3 836 928 | 品牌串替换；替换托盘与程序图标资源组 |
+| `weaselx64.dll`（64 位 TSF 组件） | 1 076 736 | 1 111 040 | UTF-16LE 品牌串替换（"小狼毫" → "狼语"）；替换内嵌图标资源组 |
+| `weasel.dll`（32 位 TSF 组件） | 935 424 | 969 728 | 同上 |
+| `WeaselServer.exe`（输入法服务/托盘） | 2 232 320 | 2 266 112 | 品牌串替换；替换托盘与程序图标资源组 |
 | `WeaselDeployer.console.exe` | 1 200 128 | 1 200 128 | **未改动**，上游原版，仅用作 `/deploy` 命令行部署器（用户看不到其界面） |
 | `WeaselDeployer.exe` | — | 39 424 | **非上游文件**，狼语自写的桩程序，双击时打开狼语工作台；源码见 `src/LangYu/Tools/WeaselDeployerStub.cs` |
-| `rime.dll`、`WinSparkle.dll`、`dpi.txt`、`README.txt`、`start_service.bat` | — | 原样 | 未改动 |
+| `rime.dll`（Rime 引擎本体）、`WinSparkle.dll`、`WeaselLanguageProfile.ps1`、`dpi.txt`、`README.txt`、`start_service.bat`、`stop_service.bat` | — | 原样 | 未改动 |
+| `data\`（55 个文件，14.3 MB） | — | 原样 + 本项目方案 | Rime 上游输入方案与词典原样随包；另新增 `langyu_pinyin.schema.yaml` 并把 `default.yaml` 的 `schema_list` 收敛到它 |
 
 **不再随包的上游文件**：`WeaselSetup.exe`（上游设置程序，本产品用自己的工作台替代）、`uninstall.exe`（上游 NSIS 卸载器，本产品有自己的卸载程序）。
 
@@ -71,11 +72,11 @@ GPLv3 要求分发可执行文件时一并提供对应源码（Corresponding Sou
 | --- | --- |
 | 1. 本项目源码 | 全部 C# 源码、HTML 界面、构建脚本、`weasel-patch\` 补丁脚本、`LICENSE`、本 `NOTICE.md` |
 | 2. 上游 0.18.0 源码 | <https://github.com/rime/weasel/tree/0.18.0> |
-| 3. 上游原始二进制 | 源码包 `weasel-patch\pristine\` 内，用于逐字节比对与作为补丁输入 |
+| 3. 上游原始文件 | 源码包 `weasel-patch\pristine\` 内：4 个待改造的二进制、`rime.dll` / `WinSparkle.dll` 等原样件、`LICENSE.txt`，以及整套 `data\` 词库（55 个文件，14.3 MB）。用于逐字节比对、作为补丁输入，也保证评审者不装官方小狼毫就能把安装包重建出来 |
 
 获取方式：
 
-- **随安装包同目录提供**：`langyu-src-v1.5.3.zip`
+- **随安装包同目录提供**：`langyu-src-v1.5.4.zip`
 - **公开仓库**：`https://atomgit.com/gcw_8Mf8PeHV/langyu-ime`
 - 构建步骤见 `docs/构建说明.md` 与 `weasel-patch/README.md`
 

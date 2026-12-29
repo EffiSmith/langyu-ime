@@ -14,10 +14,12 @@
 #             -OutDir ".\build\payload\ime"
 #
 #  -BaselineDir 可以是：
-#    · 官方 Weasel 0.18.0 安装后的目录（即小狼毫装在 C:\Program Files\Rime\weasel-0.18.0）
-#    · 本仓库 weasel-patch\pristine\ （只有二进制，没有 data\ 时可加 -DataDir 指上游 data）
+#    · 本仓库 weasel-patch\pristine\  —— 推荐，源码包里带齐了上游 0.18.0 的全部原样件
+#      （二进制 + rime.dll + WinSparkle.dll + 脚本 + 整套 data 词库），干净机器上直接能跑
+#    · 官方 Weasel 0.18.0 安装后的目录（小狼毫装在 C:\Program Files\Rime\weasel-0.18.0）
 #  如果 BaselineDir 里存在 *.orig.* / *.bak-brand 这类备份文件，脚本优先用它们当原始件，
 #  这样在同一台机器上重复执行不会把改造叠加两次。
+#  任何一个上游原样件缺失都会直接报错中止，不会打出一个装上去不能用的包。
 # -----------------------------------------------------------------------------
 param(
     [string]$RepoRoot = (Split-Path -Parent $PSScriptRoot),
@@ -57,8 +59,9 @@ function Get-Original([string]$dir, [string]$name) {
 
 # 会上品牌的三个文件：两个 TSF DLL + 服务进程（托盘图标在这里）
 $brandTargets = @('weaselx64.dll', 'weasel.dll', 'WeaselServer.exe')
-# 原样带走的文件
-$plainFiles = @('rime.dll', 'WinSparkle.dll', 'dpi.txt', 'README.txt', 'start_service.bat')
+# 原样带走的文件。一个都不能少：rime.dll 是输入法引擎本体，缺了装上去只能打字母
+$plainFiles = @('rime.dll', 'WinSparkle.dll', 'dpi.txt', 'README.txt',
+                'start_service.bat', 'stop_service.bat', 'WeaselLanguageProfile.ps1')
 
 foreach ($f in $brandTargets) {
     $src = Get-Original $BaselineDir $f
@@ -67,10 +70,17 @@ foreach ($f in $brandTargets) {
     Write-Host ("  取原始件 {0}  <-  {1}" -f $f, (Split-Path -Leaf $src))
 }
 
+# 原样件缺失一律中止：静默跳过会打出一个装上去不能用的包（v1.5.3 就吃过这个亏）
+$missing = @()
 foreach ($f in $plainFiles) {
     $src = Get-Original $BaselineDir $f
     if ($src) { Copy-Item -LiteralPath $src -Destination (Join-Path $OutDir $f) -Force }
-    else { Write-Host "  缺少 $f（可忽略）" -ForegroundColor Yellow }
+    else { $missing += $f }
+}
+if ($missing.Count -gt 0) {
+    throw ("基线目录缺少上游原样件：" + ($missing -join '、') + "。`n" +
+           "  这些文件由 weasel-patch\pristine\ 提供，完整清单见 weasel-patch\README.md。`n" +
+           "  rime.dll 是输入法引擎本体，缺了装上去打不出中文；data 词库缺了只剩字母。")
 }
 
 # 真正的部署器：必须取上游原版（构建机上 WeaselDeployer.exe 已经被桩替换掉了，
@@ -86,12 +96,8 @@ foreach ($c in @(
 if ($depSrc) {
     Copy-Item -LiteralPath $depSrc -Destination (Join-Path $OutDir 'WeaselDeployer.console.exe') -Force
 } else {
-    Write-Host "  缺少 WeaselDeployer.exe：首次部署会失败" -ForegroundColor Yellow
+    throw "缺少 WeaselDeployer.exe：首次部署会失败。请把它放进 weasel-patch\pristine\。"
 }
-
-# 语言列表注册脚本（上游原版，本项目未改）
-$lp = Get-Original $BaselineDir 'WeaselLanguageProfile.ps1'
-if ($lp) { Copy-Item -LiteralPath $lp -Destination $OutDir -Force }
 
 # ---------- 2. 品牌化改造：字符串 + 图标 ----------
 if ($NoRepatch) {
@@ -124,14 +130,12 @@ if ($DataDir -and (Test-Path -LiteralPath $DataDir)) {
     # 上游 data 只有词典、没有 *.schema.yaml，干净机器部署后会一个方案都没有。
     # 这里补上本项目自带的默认方案，并把 default.yaml 的 schema_list 收敛到它。
     $rimeAssets = Join-Path $RepoRoot 'assets\rime'
-    if (Test-Path $rimeAssets) {
-        Copy-Item (Join-Path $rimeAssets '*') (Join-Path $OutDir 'data') -Force
-        Write-Host "  已补入默认方案 langyu_pinyin"
-    } else {
-        Write-Host "  警告：缺少 assets\rime，装到干净机器上将无法输入中文" -ForegroundColor Yellow
-    }
+    if (-not (Test-Path $rimeAssets)) { throw "缺少 assets\rime（默认方案 langyu_pinyin），装到干净机器上将无法输入中文" }
+    Copy-Item (Join-Path $rimeAssets '*') (Join-Path $OutDir 'data') -Force
+    Write-Host "  已补入默认方案 langyu_pinyin"
 } else {
-    Write-Host "  警告：没有找到 data 目录，安装包不含词库" -ForegroundColor Yellow
+    throw ("找不到 data 词库目录（基线 $BaselineDir 与 weasel-patch\pristine\data 都没有）。`n" +
+           "  data 是 Rime 的输入方案与词库（约 14 MB），请从 Weasel 0.18.0 官方安装包整个复制到 weasel-patch\pristine\data\。")
 }
 
 # ---------- 5. 注册表模板 ----------
@@ -139,5 +143,16 @@ $regDst = Join-Path $OutDir 'reg'
 New-Item -ItemType Directory -Path $regDst -Force | Out-Null
 Copy-Item (Join-Path $RepoRoot 'assets\reg\*.reg') $regDst -Force
 
+# ---------- 6. 自检：打完的目录必须能独立跑起来 ----------
+$imeFiles = Get-ChildItem $OutDir -File
 $sz = (Get-ChildItem $OutDir -Recurse -File | Measure-Object Length -Sum).Sum
-Write-Host ("  ime 目录 " + [math]::Round($sz / 1MB, 1) + " MB")
+$dataFiles = @(Get-ChildItem (Join-Path $OutDir 'data') -Recurse -File -ErrorAction SilentlyContinue)
+Write-Host ("  ime 目录 " + $imeFiles.Count + " 个文件 / " + $dataFiles.Count + " 个词库文件 / " + [math]::Round($sz / 1MB, 1) + " MB")
+
+$must = @('weaselx64.dll', 'weasel.dll', 'WeaselServer.exe', 'WeaselDeployer.exe',
+          'WeaselDeployer.console.exe', 'rime.dll', 'WeaselLanguageProfile.ps1',
+          'data\default.yaml', 'data\essay.txt', 'data\langyu_pinyin.schema.yaml')
+$lack = @()
+foreach ($m in $must) { if (-not (Test-Path -LiteralPath (Join-Path $OutDir $m))) { $lack += $m } }
+if ($lack.Count -gt 0) { throw ("输入法本体缺件：" + ($lack -join '、')) }
+Write-Host "  自检通过：引擎、词库、方案、部署器、注册脚本齐全" -ForegroundColor Green
