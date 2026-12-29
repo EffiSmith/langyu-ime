@@ -124,7 +124,15 @@ namespace LangYu
             {
                 if (!File.Exists(p)) return;
                 string bk = p + ".bak-langyu";
-                if (!File.Exists(bk)) File.Copy(p, bk, true);
+                if (File.Exists(bk)) return;   // 首次原件只留一份，永不覆盖
+                // 若当前文件已经是狼语自己铺的皮肤模板，备份它只会污染「用户原件」槽位，卸载时还原回我们自己的皮肤
+                if (string.Equals(Path.GetFileName(p), "weasel.custom.yaml", StringComparison.OrdinalIgnoreCase))
+                {
+                    string cur = File.ReadAllText(p, Encoding.UTF8);
+                    if (cur.IndexOf("狼语输入法 外观", StringComparison.Ordinal) >= 0
+                        || cur.IndexOf("preset_color_schemes/langyu_", StringComparison.Ordinal) >= 0) return;
+                }
+                File.Copy(p, bk, true);
             }
             catch { }
         }

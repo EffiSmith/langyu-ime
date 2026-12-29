@@ -527,30 +527,40 @@ namespace LangYuSetup
         /// </summary>
         static void EnsureTrayHidden()
         {
+            string dst = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Rime", "weasel.custom.yaml");
+            if (!File.Exists(dst)) return;
+            string cur = null;
             try
             {
-                string rimeDir = Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Rime");
-                if (!Directory.Exists(rimeDir)) return;
-                string dst = Path.Combine(rimeDir, "weasel.custom.yaml");
-                if (!File.Exists(dst)) return;
-
-                string cur = File.ReadAllText(dst, Encoding.UTF8);
-                Match m = Regex.Match(cur, @"(?m)^[ \t]*style/display_tray_icon:[^\r\n]*");
+                cur = File.ReadAllText(dst, Encoding.UTF8);
+                Match m = Regex.Match(cur, @"(?m)^([ \t]*)['""]?style/display_tray_icon['""]?[ \t]*:[^\r\n]*");
                 string next;
                 if (m.Success)
                 {
                     if (m.Value.IndexOf("false", StringComparison.OrdinalIgnoreCase) >= 0) return;   // 已经是关的
-                    next = cur.Substring(0, m.Index) + "  style/display_tray_icon: false"
+                    next = cur.Substring(0, m.Index) + m.Groups[1].Value + "style/display_tray_icon: false"
                          + cur.Substring(m.Index + m.Length);
                 }
                 else
                 {
-                    next = cur + (cur.EndsWith("\n") ? "" : "\r\n") + "  style/display_tray_icon: false\r\n";
+                    // 缺这一行时必须插进 patch: 块里，不能追加到文件尾
+                    // （文件尾通常是某个 preset_color_schemes 配色段落，追加过去就挂错缩进层级了）
+                    Match p = Regex.Match(cur, @"(?m)^patch:[^\r\n]*");
+                    if (p.Success)
+                        next = cur.Insert(p.Index + p.Length, "\r\n  style/display_tray_icon: false");
+                    else
+                        next = "patch:\r\n  style/display_tray_icon: false\r\n" + cur;
                 }
+                if (next == cur) return;
+                try { string bak = dst + ".bak-langyu"; if (!File.Exists(bak)) File.Copy(dst, bak, true); } catch { }
                 File.WriteAllText(dst, next, new UTF8Encoding(false));
             }
-            catch { }
+            catch
+            {
+                // 写入失败回滚原文，绝不让用户的 weasel.custom.yaml 留半份
+                try { if (cur != null) File.WriteAllText(dst, cur, new UTF8Encoding(false)); } catch { }
+            }
         }
 
         /// <summary>
@@ -600,25 +610,33 @@ namespace LangYuSetup
                 string bk = Path.Combine(BackupDir, backupName);
                 if (File.Exists(bk))
                 {
-                    string old = dst + ".replaced";
-                    try { if (File.Exists(old)) File.Delete(old); } catch { }
-                    try { if (File.Exists(dst)) File.Move(dst, old); } catch { }
-                    File.Copy(bk, dst, true);
-                    notes.Add("已还原原版 " + Path.GetFileName(WindowsDir) + "\\" + Path.GetFileName(dst));
+                    string old = MoveAsideWithRetry(dst);
+                    try
+                    {
+                        File.Copy(bk, dst, true);
+                        if (old != null) { try { File.Delete(old); } catch { } }
+                        notes.Add("已还原原版 " + Path.GetFileName(WindowsDir) + "\\" + Path.GetFileName(dst));
+                    }
+                    catch
+                    {
+                        // 占用导致覆盖失败：把备份放到临时位置，登记重启后替换
+                        string staged = dst + ".restore-tmp";
+                        File.Copy(bk, staged, true);
+                        if (MoveFileEx(staged, dst, MOVEFILE_REPLACE_EXISTING | MOVEFILE_DELAY_UNTIL_REBOOT))
+                            notes.Add("原版 " + Path.GetFileName(dst) + " 已登记重启后自动还原");
+                        else
+                            notes.Add("还原 " + Path.GetFileName(dst) + " 未成功（正被占用），请重启后重试卸载");
+                    }
                 }
                 else
                 {
                     // 没有原件备份说明这台机器本来就没装过小狼毫，把自己放的那份去掉。
-                    // DLL 可能正被输入法宿主加载，直接删会抛异常；先改名（改名总能成功），再删。
                     try
                     {
                         if (File.Exists(dst))
                         {
-                            string old = dst + ".replaced";
-                            try { if (File.Exists(old)) File.Delete(old); } catch { }
-                            bool moved = false;
-                            try { File.Move(dst, old); moved = true; } catch { }
-                            if (moved)
+                            string old = MoveAsideWithRetry(dst);
+                            if (old != null)
                             {
                                 try { if (File.Exists(old)) File.Delete(old); } catch { }
                             }
@@ -644,19 +662,33 @@ namespace LangYuSetup
             catch (Exception ex) { notes.Add("还原 " + dst + " 失败：" + ex.Message); }
         }
 
-        /// <summary>清掉部署期间留下的 weasel.dll.replaced（被系统占用时删不掉的，重启后也在这里清）。</summary>
+        /// <summary>把 dst 改名挪开（每次唯一名字，最多重试 6 次），成功返回改名后的路径，失败返回 null。</summary>
+        static string MoveAsideWithRetry(string dst)
+        {
+            if (!File.Exists(dst)) return null;
+            for (int i = 0; i < 6; i++)
+            {
+                string old = dst + ".old-" + Guid.NewGuid().ToString("N").Substring(0, 8);
+                try { File.Move(dst, old); return old; } catch { }
+                System.Threading.Thread.Sleep(300);
+            }
+            return null;
+        }
+
+        /// <summary>清掉部署期间留下的 .replaced / .old-* 改名文件（被占用删不掉的等重启后再清）。</summary>
         static void CleanupReplaced(List<string> notes)
         {
             foreach (string dst in new string[] { Sys32, SysWow })
             {
-                string old = dst + ".replaced";
-                try
+                var list = new List<string>();
+                list.Add(dst + ".replaced");
+                list.Add(dst + ".new");
+                string dir = Path.GetDirectoryName(dst);
+                string stem = Path.GetFileName(dst) + ".old-*";
+                try { list.AddRange(Directory.GetFiles(dir, stem)); } catch { }
+                foreach (string f in list)
                 {
-                    if (File.Exists(old)) File.Delete(old);
-                }
-                catch
-                {
-                    notes.Add("遗留文件 " + old + " 正在被系统占用，重启后可手动删除");
+                    try { if (File.Exists(f)) File.Delete(f); } catch { }
                 }
             }
         }
@@ -688,12 +720,16 @@ namespace LangYuSetup
                     // 里面已经有 langyu_ 的配色，说明是我们铺过的旧版，直接升级
                     bool ours = cur.IndexOf("preset_color_schemes/langyu_", StringComparison.Ordinal) >= 0
                              || cur.IndexOf("狼语输入法 外观", StringComparison.Ordinal) >= 0;
-                    if (!ours && cur.IndexOf("style/color_scheme:", StringComparison.Ordinal) >= 0)
+                    if (!ours)
                     {
-                        // 用户自己挑过皮肤（雾凇、上游配色等），配色不抢他的选择，
-                        // 但上游那个托盘必须关掉——否则右键又弹出「检查新版本 / 参加讨论」
+                        // 用户自己配过 weasel.custom.yaml：不整份覆盖他的字体、布局与配色选择，
+                        // 只把狼语的配色键补进去（没指定配色时才顺带指到默认钢青）。
+                        string bak0 = dst + ".bak-langyu-" + DateTime.Now.ToString("yyyyMMddHHmmss");
+                        try { File.Copy(dst, bak0, true); } catch { }
+                        string merged = MergeSkinPresets(cur, body);
+                        File.WriteAllText(dst, merged, new UTF8Encoding(false));
                         EnsureTrayHidden();
-                        return "检测到你自己设过的候选窗配色，已保留没动；想换成狼语的八套皮肤，到工作台“皮肤”页点一下";
+                        return "检测到你自己配过的候选窗外观，已保留没动；狼语的配色已放进配色列表，可到工作台“皮肤”页一键切换";
                     }
 
                     string bak = dst + ".bak-langyu-" + DateTime.Now.ToString("yyyyMMddHHmmss");
@@ -716,6 +752,49 @@ namespace LangYuSetup
             return s.Replace("\r", "").Replace("\n", "").Trim();
         }
 
+        static bool HasLangYuSkinMarker(string s)
+        {
+            if (s == null) return false;
+            return s.IndexOf("狼语输入法 外观", StringComparison.Ordinal) >= 0
+                || s.IndexOf("preset_color_schemes/langyu_", StringComparison.Ordinal) >= 0;
+        }
+
+        /// <summary>把出厂配色键并入用户自己的 weasel.custom.yaml，不动他的字体、布局和已选配色。</summary>
+        static string MergeSkinPresets(string cur, string factoryBody)
+        {
+            if (!Regex.IsMatch(cur, @"(?m)^patch:[^\r\n]*")) cur = "patch:\r\n" + cur;
+            string missing = "";
+            foreach (Match bm in Regex.Matches(factoryBody, @"(?ms)^  preset_color_schemes/[^\r\n]+\r?\n(?:[ \t]{4,}[^\r\n]*\r?\n?)+"))
+            {
+                string block = bm.Value.TrimEnd('\r', '\n');
+                string keyLine = block.Split(new char[] { '\n' })[0].Trim();
+                string key = keyLine.Substring(0, keyLine.Length - 1); // 去掉末尾冒号
+                string pat = @"(?m)^[ \t]*" + Regex.Escape(key) + @"\s*:";
+                if (!Regex.IsMatch(cur, pat)) missing += block + "\r\n";
+            }
+            string result = cur;
+            if (missing.Length > 0)
+            {
+                int pos = PatchBlockEnd(result);
+                result = result.Insert(pos, missing);
+            }
+            // 只在用户完全没写 color_scheme 时补默认配色，且插进 patch: 块内
+            Match pm = Regex.Match(result, @"(?m)^patch:[^\r\n]*");
+            if (!Regex.IsMatch(result, @"(?m)^[ \t]*style/color_scheme[ \t]*:") && pm.Success)
+                result = result.Insert(pm.Index + pm.Length, "\r\n  style/color_scheme: langyu_steel\r\n  style/color_scheme_dark: langyu_steel");
+            return result;
+        }
+
+        /// <summary>返回 patch: 映射块的末尾位置（下一个顶层键之前，或文件尾）。</summary>
+        static int PatchBlockEnd(string yaml)
+        {
+            Match p = Regex.Match(yaml, @"(?m)^patch:[^\r\n]*(\r?\n|$)");
+            if (!p.Success) return yaml.Length;
+            int start = p.Index + p.Length;
+            Match n = Regex.Match(yaml.Substring(start), @"(?m)^[^\s#][^\r\n:]*:");
+            return n.Success ? start + n.Index : yaml.Length;
+        }
+
         /// <summary>卸载时还原用户的候选窗配置；只处理我们自己写进去的那份。</summary>
         static void RestoreSkin(List<string> notes)
         {
@@ -726,23 +805,32 @@ namespace LangYuSetup
                 string dst = Path.Combine(rimeDir, "weasel.custom.yaml");
                 if (!File.Exists(dst)) return;
                 string cur = File.ReadAllText(dst, Encoding.UTF8);
-                if (cur.IndexOf("狼语输入法 外观", StringComparison.Ordinal) < 0) return;   // 用户自己的，不动
+                if (!HasLangYuSkinMarker(cur)) return;   // 用户自己的，不动
 
-                // 两种备份都要认：ImeBridge 写的 .bak-langyu（只一份），
-                // DeploySkin 覆盖前写的 .bak-langyu-<yyyyMMddHHmmss>。
-                // 排序后取最后一个 —— 时间戳格式天然按字典序递增，拿到的就是最近一次的原件。
+                // 按修改时间取最近的一份「不是我们自己写的」备份；若备份也全是狼语配色，就删掉不还原。
                 string[] baks = Directory.GetFiles(rimeDir, "weasel.custom.yaml.bak-langyu*");
-                if (baks.Length > 0)
+                Array.Sort(baks, delegate(string a, string b) { return File.GetLastWriteTime(b).CompareTo(File.GetLastWriteTime(a)); });
+                string clean = null;
+                foreach (string b in baks)
                 {
-                    Array.Sort(baks, StringComparer.Ordinal);
-                    string last = baks[baks.Length - 1];
-                    File.Copy(last, dst, true);
-                    try { File.Delete(last); } catch { }
+                    try
+                    {
+                        string bt = File.ReadAllText(b, Encoding.UTF8);
+                        if (!HasLangYuSkinMarker(bt)) { clean = b; break; }
+                    }
+                    catch { }
+                }
+                if (clean != null)
+                {
+                    File.Copy(clean, dst, true);
+                    foreach (string b in baks) { try { File.Delete(b); } catch { } }
                     notes.Add("已还原你原来的候选窗配置");
                 }
                 else
                 {
                     File.Delete(dst);
+                    foreach (string b in baks) { try { File.Delete(b); } catch { } }
+                    notes.Add("已移除狼语候选窗配置（备份里已无更早的原版外观可还原）");
                 }
             }
             catch { }

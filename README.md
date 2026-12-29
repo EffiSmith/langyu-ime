@@ -55,7 +55,7 @@
 4. 热键可在「设置」里改成别的键，也可设为"Alt 左右都行"
 
 > 密钥只写在本机 `%APPDATA%\狼语输入法\config.ini`，不随安装包分发，不上传任何服务器。
-> 你说话时的音频只发给你自己填的那家语音服务商。另外，随包的上游输入法服务（WeaselServer）本身带一个更新检查组件，安装时已把它的自动检查关死（`HKCU\Software\Rime\Weasel\Updates` 下 `CheckForUpdates` 字符串值设为 `0`；这是 WinSparkle 唯一认的值名和类型）。上游那个托盘图标也一并关掉了，右键不会再弹出「输入法设定 / 参加讨论 / 检查新版本」那一套；狼语自己的托盘里也有「检查新版本」，它只打开 GitHub 发布页，后台不发任何请求。
+> 你说话时的音频只发给你自己填的那家语音服务商。另外，随包的上游输入法服务（WeaselServer）本身带一个更新检查组件，安装时已把它的自动检查关死（`HKCU\Software\Rime\Weasel\Updates` 下 `CheckForUpdates` 字符串值设为 `0`；这是 WinSparkle 唯一认的值名和类型）。上游那个托盘图标也一并关掉了；输入法本体三个二进制的右键菜单资源已在二进制里重写，**只保留「重新部署」一项**，「输入法设定 / 帮助文档 / 检查新版本 / 参加讨论」与内置的 `rime.im`、`rime.github.io` 链接全部清除。狼语自己的托盘里也有「检查新版本」，当前只打开 AtomGit 发布页（与下文公开仓库一致，后续接入 GitHub），后台不发任何请求。
 
 ---
 
@@ -145,13 +145,13 @@ weasel-patch/              上游二进制补丁脚本与 pristine 原件
 | 新增部分 | 语音输入（双引擎）、文本管线、场合感知、Rime 配置桥接、单文件安装器 |
 | 分发边界 | 随包分发**改造过的上游 Weasel 二进制组件**（含 `rime.dll` 引擎、`WinSparkle.dll`、托盘服务进程与词库）；改造方法与对应源码全部公开在 `weasel-patch\` |
 
-按 GPLv3 要求，本项目的完整对应源码随二进制一同提供（`langyu-src-v1.5.11.zip` 与公开仓库 <https://atomgit.com/gcw_8Mf8PeHV/langyu-ime>），步骤见 [docs/构建说明.md](docs/构建说明.md)。完整声明见 [NOTICE.md](NOTICE.md)，许可全文见 [LICENSE](LICENSE)。
+按 GPLv3 要求，本项目的完整对应源码随二进制一同提供（`langyu-src-v1.5.12.zip` 与公开仓库 <https://atomgit.com/gcw_8Mf8PeHV/langyu-ime>），步骤见 [docs/构建说明.md](docs/构建说明.md)。完整声明见 [NOTICE.md](NOTICE.md)，许可全文见 [LICENSE](LICENSE)。
 
 可复现性说明（别把它理解成“安装包能逐字节复现”）：
 
-- **逐字节一致**：输入法本体的全部文件 —— `weaselx64.dll`（1 111 040 B）、`weasel.dll`（969 728 B）、`WeaselServer.exe`（2 266 112 B）、`rime.dll`、`WinSparkle.dll`、`data\` 整个目录。它们由 `weasel-patch\pristine\` 里的上游原样件跑 `patch-strings.ps1` + `patch-icons.ps1` 现场生成，SHA256 可对。
+- **逐字节一致**：输入法本体的全部文件 —— `weaselx64.dll`（1 110 016 B）、`weasel.dll`（968 704 B）、`WeaselServer.exe`（2 265 600 B）、`rime.dll`、`WinSparkle.dll`、`data\` 整个目录。它们由 `weasel-patch\pristine\` 里的上游原样件跑 `patch-strings.ps1` + `patch-icons.ps1` + `patch-menu.ps1` 现场生成，SHA256 可对。
 - **体积一致、字节不同**：`狼语输入法.exe`与部署器桩（39 424 B）。两次编译差 48 个字节（主程序）、18 个字节（桩），位置在 COFF 时间戳、程序集 MVID 及由 MVID 派生的 GUID，代码段完全相同——这是 `csc` 的必然行为，不代表内容有差异。
-- **会浮动**：`狼语输入法安装程序.exe` 发布版 11 884 032 B，重建通常差几百字节到几十 KB，来自 `payload.zip` 压缩流。
+- **会浮动**：`狼语输入法安装程序.exe` 发布版 22217216 B，重建通常浮动几百字节（ZIP 压缩流时间戳所致），来自 `payload.zip` 压缩流。
 - **前提**：`weasel-patch\pristine\` 必须完整（源码包里带齐了，删了就得从 Weasel 0.18.0 官方安装包补回，见 `weasel-patch\README.md` 的清单）。
 
 ---

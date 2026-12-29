@@ -1,12 +1,23 @@
 # NOTICE — 狼语输入法 (LangYu)
 
-**版本**：v1.5.11
+**版本**：v1.5.12
 **版权**：Copyright (C) 2026 EffiSmith
 **许可**：GNU General Public License v3.0（全文见 `LICENSE`）
 
 ---
 
-## 〇、v1.5.11 修了什么（装完刚打字没反应、包内混入残留文件）
+## 〇、v1.5.12 修了什么（右击菜单清上游链接 + 评测 P0–P2 收尾）
+
+| 问题 | 现象 | v1.5.12 的处理 |
+|---|---|---|
+| 右击输入法图标弹上游菜单、链到 `rime.im/docs/` | 语言栏 TSF 图标（`weaselx64.dll` / `weasel.dll`）与服务端的菜单资源里仍带「输入法设定 / 帮助文档 / 检查新版本 / 参加讨论」以及 `rime.im`、`rime.github.io` 链接 | 新增 `weasel-patch/patch-menu.ps1`：重写三个二进制的全部右键菜单资源，只保留「重新部署」一项（命令 ID 仍为 `40002`）；二进制内的上游链接与 appcast 地址原地替换为 `about:blank`（等长零填充，不改偏移、不动代码段） |
+| P0 「检查新版本」指向尚未创建的 GitHub 仓库 | 点击后打开 404 页面 | 先指向当前真实存在的 AtomGit 发布页 `https://atomgit.com/gcw_8Mf8PeHV/langyu-ime/releases`（与 NOTICE/README 一致）；GitHub 仓库建好后再切；后台仍不发任何请求 |
+| P1 卸载/换肤备份污染与备份还原顺序 | 换成狼语皮肤后再点换肤，会把狼语模板存成 `.bak-langyu` 原件；卸载按文件名排序取备份可能还原回狼语模板 | `BackupOnce` 对含狼语外观标记的文件不生成 `.bak-langyu`；`RestoreSkin` 按 `LastWriteTime` 从新到旧找第一份不含狼语标记的备份还原；找不到干净原件时删掉 `weasel.custom.yaml` 而不是把狼语模板拷回去 |
+| P1 `DeploySkin` 覆盖用户自定义外观 | 用户改过字体/布局但没写 `color_scheme` 时，整份被狼语模板覆盖 | 非狼语外观文件只合并 `preset_color_schemes/langyu_*` 配色键（插在 `patch:` 块内），保留用户字体、布局与已选配色；仅当用户完全没设 `color_scheme` 时补默认 `langyu_steel` |
+| P1 `EnsureTrayHidden` 改坏用户 YAML 结构 | 丢原缩进、缺行时追加到文件尾（落到某个配色子项位置）、无备份无回滚 | 保留原缩进、兼容带引号 key；缺行插进 `patch:` 块内；写前留 `.bak-langyu`、异常自动回滚原文 |
+| P2 密钥明文迁移失败静默吞异常 | `c.Save()` 抛错被空 catch 吞掉，明文还在却没提示 | `Save` 失败写入 `Secrets.LastProblem`；工作台打开或 `PushState` 时主动弹一次 toast 提示（不必等用户再点保存） |
+| P2 升级占用文件覆盖失败、`RestoreDll` 固定 `.replaced` 冲突 | 升级时 `WeaselDeployer.exe`/`rime.dll` 被其他进程占用就跳过，提示「没能更新」；卸载还原与旧 `.replaced` 撞名失败 | `ExtractZip` 先改名挪开再覆盖，仍失败则写 `.pending-new` 并用 `MoveFileEx` 登记重启后替换；安装提示区分「立即生效 / 重启后自动替换」；`RestoreDll` 改为唯一 `.old-xxxxxxxx` 名 + 重试 + 延迟还原，卸载清理顺带扫 `.old-*` |
+## 〇-1、v1.5.11 修了什么（装完刚打字没反应、包内混入残留文件）
 
 | 问题 | 原因 | 现在的做法 |
 | --- | --- | --- |
@@ -14,19 +25,19 @@
 | 安装目录 `ime` 里出现 `WeaselServer.exe.bak-brand`（3.8 MB）和上游的 `uninstall.exe` | `build\payload` 目录多次构建没有清空，上一次组装留下的备份文件、上游卸载程序被反复带进 `payload.zip`；新包装进老目录也不会删旧残留 | 每次构建先清空 `build\payload` 再组装，安装包 `ime` 目录只含本次组装产物；安装时顺手删掉老目录里的这两个文件 |
 | 覆盖安装时 `System32` / `SysWOW64` 报“正被其它程序占用，重启后替换”，留下 `.new`、`.replaced` | 旧文件改名目标固定叫 `.replaced`；上一次留下的 `.replaced` 被十几个 GUI 进程映射着删不掉，而 .NET 的 `File.Move` 遇到同名目标存在就失败，重试 5 次必败 | 改名改用带时间戳 / 唯一编号的名字（如 `.old-2026122921xx`），不再跟锁死的旧文件撞车；装完顺手清理残留的 `.new` / `.replaced` |
 
-## 〇-1、v1.5.10 修了什么（随包方案编译失败、方案列表被覆盖）
+## 〇-2、v1.5.10 修了什么（随包方案编译失败、方案列表被覆盖）
 
 | 问题 | 原因 | 现在的做法 |
 | --- | --- | --- |
 | 随包的 `langyu_pinyin` 方案一直没编译出来，打字走的其实是机器上原有的那套方案 | `langyu_pinyin.schema.yaml` 写的是 `punctuator: import_preset: punctuation`，而 `punctuation.yaml` 里只有 `full_shape` / `half_shape` 两个段落，没有叫 `punctuator` 的段落；Rime 报 `failed to include section punctuation:punctuator`，整个方案构建中止 | 改成 `import_preset: default`，从 `default.yaml` 的 `punctuator` 段落取；重新部署后 `langyu.table.bin` 27.7 MB 正常生成，即随包的 89 万条词库 |
 | 装过雾凇拼音的机器上，随包词库不生效，打出来的词跟出厂对不上 | 用户目录里 `default.custom.yaml` 的 `schema_list` 会盖掉随包 `default.yaml` 的收敛结果，里面通常只写 `rime_ice` | 安装时把 `langyu_pinyin` 插到 `schema_list` 第一位，其余方案原样保留；改写前留 `default.custom.yaml.bak-langyu` |
 
-## 〇-2、v1.5.9 修了什么（托盘菜单、更新入口、皮肤与文档）
+## 〇-3、v1.5.9 修了什么（托盘菜单、更新入口、皮肤与文档）
 
 | 问题 | 原因 | 现在的做法 |
 | --- | --- | --- |
 | 右键输入法图标会弹出上游那套菜单（输入法设定 / 用户词典管理 / 用户资料同步 / 帮助文档 / 参加讨论 / 检查新版本 / 退出算法服务） | 关托盘的 `style/display_tray_icon: false` 只写在出厂皮肤里，老用户的 `weasel.custom.yaml` 里仍是 `true`，升级也不会改到 | 安装时单独校一遍这一行：不论用户有没有换过配色，都保证它是 `false`；只动这一行，其余 style 设置原样保留 |
-| "检查新版本"通向的是上游更新服务器 | 那是上游 WinSparkle 的入口 | 关掉上游自动检查；狼语托盘换成"检查新版本"→ 打开 GitHub 发布页，后台不发起任何请求 |
+| "检查新版本"通向的是上游更新服务器 | 那是上游 WinSparkle 的入口 | 关掉上游自动检查；狼语托盘换成"检查新版本"→ 当前打开 AtomGit 发布页（GitHub 仓库建好后再切），后台不发起任何请求 |
 | 关更新的开关写错名字和类型，等于没关 | WinSparkle 0.9.2 只认 REG_SZ 的 `CheckForUpdates`，DWORD 或别的名字都读不到；值不存在时它第二次启动还会弹授权框 | 改写 `CheckForUpdates`（字符串）为 `0`，并清掉 v1.5.8 误写的 `check_update` |
 | 工作台只有 6 张皮肤卡片，实际有 8 套 | `dsh_day` / `dsh_night` 没进程序内的皮肤表，点了不生效、选中态也标不出来；"默认"标记还挂在不是默认的那套上 | 皮肤表补齐 8 套，"默认"改挂在实际默认的钢青 |
 | 卸载不会还原工作台里改过的用户配置 | 还原只认安装时写的时间戳备份，不认工作台写的 `.bak-langyu` | 两种备份都认，取最近一份 |
@@ -34,7 +45,7 @@
 | 明文密钥升级加密失败时没有任何提示 | 迁移路径没走提示 | 加密接口不可用就记一条，保存后在工作台提示 |
 | 文档与实现对不上 | — | 版本号统一 v1.5.9；雾凇词库、OpenAI 等待上限、更新开关三处口径改正 |
 
-## 〇-3、v1.5.8 修了什么（升级覆盖与若干遗留项）
+## 〇-4、v1.5.8 修了什么（升级覆盖与若干遗留项）
 
 | 问题 | 原因 | 现在的做法 |
 | --- | --- | --- |
@@ -42,7 +53,7 @@
 | 改写 `System32\weasel.dll` 失败、安装中断 | 改名失败后异常被吞，紧接着直接覆盖同一个被占用的文件，必然抛 IOException | 改名失败先重试 5 次；仍不行就登记成重启后替换（`MoveFileEx` 延迟替换），安装不再中断，并明确提示"重启后生效" |
 | 备份目录里存的是狼语自己的 DLL，小狼毫原件丢失 | 备份只看"备份文件是否存在"，第二次安装起就把已替换过的文件当原件存 | 备份前先比对目标与源文件体积，认得出是自己的就不备份 |
 | 卸载提示"已删除"但其实没删掉 | `File.Move` 失败被吞，随后无条件记"已删除" | 只按文件是否真的消失来记录；仍在就登记重启后删除并如实说明 |
-| OpenAI 引擎长句一律"识别出错" | 两种引擎共用 9 秒等待，而 OpenAI 是整段上传 | 按音频时长给预算：30 秒 + 音频时长，最长约 88 秒（录音本身有 58 秒上限） |
+| OpenAI 引擎长句一律"识别出错" | 两种引擎共用 9 秒等待，而 OpenAI 是整段上传 | 按音频时长给预算：30 秒基准 + 每分钟音频再加 1 分钟（上限加 120 秒），最长 150 秒（见 `InputEngine.cs` 中 `waitMs` 计算） |
 | 上游 WeaselServer 可能联网检查更新 | 随包的上游二进制自带 WinSparkle，默认周期访问 http 的 appcast | 安装时写注册表关掉自动检查（当时的写法并不生效，v1.5.9 已改为 REG_SZ 的 `CheckForUpdates`） |
 | 密钥加密失败时静默明文落盘 | `Protect` 的异常被吞 | 保存后在工作台直接提示"密钥没能加密保存" |
 | 改用户 Rime 配置不留底 | 直接覆盖 | 首次改写前留 `*.bak-langyu` 原件，只留一份 |
@@ -95,13 +106,13 @@
 
 | 文件 | 上游字节数 | 随包字节数 | 做了什么 |
 | --- | --- | --- | --- |
-| `weaselx64.dll`（64 位 TSF 组件） | 1 076 736 | 1 111 040 | UTF-16LE 品牌串替换（"小狼毫" → "狼语"）；新增一个 langid=0 的图标组遮蔽原图标组（原有图标组与 id 1–24 仍保留在文件里，外显图标取到的是新的狼耳图标） |
-| `weasel.dll`（32 位 TSF 组件） | 935 424 | 969 728 | 同上 |
-| `WeaselServer.exe`（输入法服务/托盘） | 2 232 320 | 2 266 112 | 品牌串替换；替换托盘与程序图标资源组 |
+| `weaselx64.dll`（64 位 TSF 组件） | 1 076 736 | 1 110 016 | UTF-16LE 品牌串替换（"小狼毫" → "狼语"）；新增一个 langid=0 的图标组遮蔽原图标组（原有图标组与 id 1–24 仍保留在文件里，外显图标取到的是新的狼耳图标）；右键菜单重写只留「重新部署」并清除 `rime.im` 链接（`patch-menu.ps1`） |
+| `weasel.dll`（32 位 TSF 组件） | 935 424 | 968 704 | 同上 |
+| `WeaselServer.exe`（输入法服务/托盘） | 2 232 320 | 2 265 600 | 品牌串替换；替换托盘与程序图标资源组；右键菜单只留「重新部署」，清除 appcast 与 `rime.im` 链接 |
 | `WeaselDeployer.console.exe` | 1 200 128 | 1 200 128 | **未改动**，上游原版，仅用作 `/deploy` 命令行部署器（用户看不到其界面） |
 | `WeaselDeployer.exe` | — | 39 424 | **非上游文件**，狼语自写的桩程序，双击时打开狼语工作台；源码见 `src/LangYu/Tools/WeaselDeployerStub.cs` |
 | `rime.dll`（Rime 引擎本体）、`WinSparkle.dll`、`WeaselLanguageProfile.ps1`、`dpi.txt`、`README.txt`、`start_service.bat`、`stop_service.bat` | — | 原样 | 未改动 |
-| `data\`（上游 54 个文件，14.3 MB） | — | 原样 + 本项目方案 | Rime 上游输入方案与词典原样随包；另新增 `langyu_pinyin.schema.yaml` 并把 `default.yaml` 的 `schema_list` 收敛到它 |
+| `data\`（上游原件 54 个、14.3 MB；组装后 60 个、41.6 MB） | — | 原样 + 本项目方案与通用词库 | Rime 上游输入方案与词典随包；叠加 `langyu_pinyin.schema.yaml`、`langyu.dict.yaml`、收敛后的 `default.yaml`（`schema_list` 首位为 `langyu_pinyin`）以及 `cn_dicts` 通用词库 |
 | `data\cn_dicts\`（4 个文件，约 27 MB） | — | **非上游文件** | 通用拼音字表与词库（`8105` / `base` / `ext` / `others`），取自雾凇拼音 rime-ice，按 GPLv3 随包；`data\langyu.dict.yaml` 是本项目新写的词库总表，把这些表挂到 `langyu_pinyin` 方案下。**不随腾讯词库**（`tencent` 系列约 32 MB），也不随任何个人业务词库 |
 
 **不再随包的上游文件**：`WeaselSetup.exe`（上游设置程序，本产品用自己的工作台替代）、`uninstall.exe`（上游 NSIS 卸载器，本产品有自己的卸载程序）。
@@ -122,11 +133,11 @@ GPLv3 要求分发可执行文件时一并提供对应源码（Corresponding Sou
 
 获取方式：
 
-- **随安装包同目录提供**：`langyu-src-v1.5.9.zip`
+- **随安装包同目录提供**：`langyu-src-v1.5.12.zip`
 - **公开仓库**：`https://atomgit.com/gcw_8Mf8PeHV/langyu-ime`
 - 构建步骤见 `docs/构建说明.md` 与 `weasel-patch/README.md`
 
-关于输入法本体的二进制：它们由"上游 0.18.0 发布二进制 + `weasel-patch\patch-strings.ps1` + `weasel-patch\patch-icons.ps1`"得到，脚本、原始文件、上游源码三者齐备，任何人都可以复现或审计每一处改动。本项目**没有**在源码级重新编译上游（没有复现上游的 MinGW/Boost 构建环境），也不声称是源码编译产物。
+关于输入法本体的二进制：它们由"上游 0.18.0 发布二进制 + `weasel-patch\patch-strings.ps1` + `weasel-patch\patch-icons.ps1` + `weasel-patch\patch-menu.ps1`"得到，脚本、原始文件、上游源码三者齐备，任何人都可以复现或审计每一处改动。本项目**没有**在源码级重新编译上游（没有复现上游的 MinGW/Boost 构建环境），也不声称是源码编译产物。
 
 源码包内不含以下内容，它们不属于本作品的对应源码：
 

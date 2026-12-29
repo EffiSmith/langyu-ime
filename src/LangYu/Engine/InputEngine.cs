@@ -1645,15 +1645,15 @@ namespace LangYu
                 th.Start();
             };
             menu.Items.Add(deployItem);
-            // 版本更新接 GitHub 发布页：上游 WinSparkle 的自动检查已经关死，
-            // 狼语自己的更新入口只打开链接，不在后台发起任何请求。
+            // 更新入口指向当前真实存在的 AtomGit 发布页（与 NOTICE/README 的仓库一致）。
+            // 后台不发起任何请求；等 GitHub 仓库建好发布后再切换过去。
             var updItem = new ToolStripMenuItem("检查新版本");
             updItem.Click += delegate
             {
-                try { Process.Start("https://github.com/EffiSmith/langyu-ime/releases"); }
+                try { Process.Start("https://atomgit.com/gcw_8Mf8PeHV/langyu-ime/releases"); }
                 catch
                 {
-                    try { tray.ShowBalloonTip(2000, "狼语输入法", "没能打开浏览器，手动访问 https://github.com/EffiSmith/langyu-ime/releases", ToolTipIcon.Info); }
+                    try { tray.ShowBalloonTip(2000, "狼语输入法", "没能打开浏览器，手动访问 atomgit.com/gcw_8Mf8PeHV/langyu-ime/releases", ToolTipIcon.Info); }
                     catch { }
                 }
             };
@@ -2848,9 +2848,17 @@ namespace LangYu
             try { PushState(); } catch { }
         }
 
+        bool lastProblemNotified = false;
+
         void PushState()
         {
             if (!ready) return;
+            // 工作台打开或状态刷新时主动报一次密钥加密/明文迁移问题，不等用户下次点保存
+            if (!lastProblemNotified && !string.IsNullOrEmpty(Secrets.LastProblem))
+            {
+                lastProblemNotified = true;
+                try { ToastJs(Secrets.LastProblem); } catch { }
+            }
             LoadIme();
             try
             {

@@ -228,8 +228,10 @@ namespace LangYuSetup
                 if (skipped != null)
                 {
                     string s = skipped.Length > 150 ? skipped.Substring(0, 150) + "…" : skipped;
-                    extra.Add("有文件正被占用没能更新：" + s + "；关掉正在用输入法的程序（浏览器、Office、聊天工具）或重启后再装一次");
+                    extra.Add("以下文件在多次重试并登记重启替换后仍写不进去：" + s + "；请重启电脑后再运行一次本安装程序即可补齐");
                 }
+                if (LastZipDeferredCount > 0)
+                    extra.Add("有 " + LastZipDeferredCount + " 个文件正被其他程序占用，已登记在重启后自动替换为新版（不影响本次已更新的主程序与配置）");
                 if (locked != null) extra.Add("安装前检测到仍被占用的组件：" + locked);
 
                 p(28, "正在安装输入法组件…");
@@ -346,54 +348,96 @@ namespace LangYuSetup
         }
 
         /// <summary>
-        /// 解压 payload。返回被占用而没写进去的文件清单（null = 全部写成功）。
-        /// 旧版这里用 File.Create 直接覆盖，只要有一个文件被输入法宿主进程映射住就抛异常，
-        /// 整个安装停在"正在写入文件"，而 ime\ 目录里留下半新半旧的混合状态——这就是
-        /// "升级覆盖失败"最直接的原因。现在单文件失败只跳过并记账，安装继续往下走。
+        /// 解压 payload。返回重启后仍写不进去的文件清单（null = 全部写入成功或已登记重启替换）。
+        /// 覆盖顺序：直接写 → 改名挪开旧文件再写 → 暂存 .pending-new 并用 MoveFileEx 登记重启后替换。
+        /// 这样 WeaselDeployer.exe / rime.dll 等被别的进程映射住时，不再「升级覆盖失败」留半新半旧状态。
         /// </summary>
         static string ExtractZip(string zip, string dir)
         {
             var skipped = new List<string>();
+            int deferred = 0;
+            string stagedDir = Path.Combine(Path.GetTempPath(), "langyu_staged_" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(stagedDir);
             string rootFull = Path.GetFullPath(dir);
             if (!rootFull.EndsWith(Path.DirectorySeparatorChar.ToString())) rootFull += Path.DirectorySeparatorChar;
-            using (var fs = File.OpenRead(zip))
-            using (var za = new System.IO.Compression.ZipArchive(fs, System.IO.Compression.ZipArchiveMode.Read))
+            try
             {
-                foreach (var entry in za.Entries)
+                using (var fs = File.OpenRead(zip))
+                using (var za = new System.IO.Compression.ZipArchive(fs, System.IO.Compression.ZipArchiveMode.Read))
                 {
-                    // Zip Slip 防护：路径解析后必须仍在安装目录内，否则中止
-                    string full = Path.GetFullPath(Path.Combine(dir, entry.FullName.Replace('/', Path.DirectorySeparatorChar)));
-                    if (!full.StartsWith(rootFull, StringComparison.OrdinalIgnoreCase))
-                        throw new Exception("安装包内含非法路径，已中止：" + entry.FullName);
-                    if (entry.Name.Length == 0)
+                    foreach (var entry in za.Entries)
                     {
-                        Directory.CreateDirectory(full);
-                        continue;
-                    }
-                    string parent = Path.GetDirectoryName(full);
-                    if (!string.IsNullOrEmpty(parent) && !Directory.Exists(parent)) Directory.CreateDirectory(parent);
-                    bool ok = false;
-                    for (int i = 0; i < 4 && !ok; i++)
-                    {
-                        try
+                        // Zip Slip 防护：路径解析后必须仍在安装目录内，否则中止
+                        string full = Path.GetFullPath(Path.Combine(dir, entry.FullName.Replace('/', Path.DirectorySeparatorChar)));
+                        if (!full.StartsWith(rootFull, StringComparison.OrdinalIgnoreCase))
+                            throw new Exception("安装包内含非法路径，已中止：" + entry.FullName);
+                        if (entry.Name.Length == 0)
                         {
-                            if (i > 0) System.Threading.Thread.Sleep(300);
-                            using (var es = entry.Open())
-                            using (var of = new FileStream(full, FileMode.Create, FileAccess.Write, FileShare.None))
-                            {
-                                byte[] buf = new byte[81920];
-                                int n;
-                                while ((n = es.Read(buf, 0, buf.Length)) > 0) of.Write(buf, 0, n);
-                            }
-                            ok = true;
+                            Directory.CreateDirectory(full);
+                            continue;
                         }
-                        catch { }
+                        string parent = Path.GetDirectoryName(full);
+                        if (!string.IsNullOrEmpty(parent) && !Directory.Exists(parent)) Directory.CreateDirectory(parent);
+                        string tmp = Path.Combine(stagedDir, Guid.NewGuid().ToString("N") + ".tmp");
+                        bool done = false;
+                        for (int i = 0; i < 4 && !done; i++)
+                        {
+                            try
+                            {
+                                if (i > 0) System.Threading.Thread.Sleep(300);
+                                using (var es = entry.Open())
+                                using (var of = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None))
+                                {
+                                    byte[] buf = new byte[81920];
+                                    int n;
+                                    while ((n = es.Read(buf, 0, buf.Length)) > 0) of.Write(buf, 0, n);
+                                }
+                                // 先改名挪开旧文件（Windows 允许重命名被加载的 DLL/exe），再搬入新文件
+                                if (File.Exists(full))
+                                {
+                                    string old = full + ".old-" + Guid.NewGuid().ToString("N").Substring(0, 8);
+                                    try { File.Move(full, old); try { File.Delete(old); } catch { } }
+                                    catch { }
+                                }
+                                File.Copy(tmp, full, true);
+                                done = true;
+                            }
+                            catch { }
+                        }
+                        if (!done)
+                        {
+                            // 连改名腾位都被拒时，登记重启后替换，用户重启一次即可拿到新版
+                            string pending = full + ".pending-new";
+                            try
+                            {
+                                File.Copy(tmp, pending, true);
+                                if (MoveFileEx(pending, full, MOVEFILE_REPLACE_EXISTING | MOVEFILE_DELAY_UNTIL_REBOOT))
+                                {
+                                    deferred++;
+                                    continue;
+                                }
+                            }
+                            catch { }
+                            skipped.Add(entry.FullName.Replace('/', '\\'));
+                        }
+                        try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
                     }
-                    if (!ok) skipped.Add(entry.FullName.Replace('/', '\\'));
                 }
             }
+            finally
+            {
+                try { Directory.Delete(stagedDir, true); } catch { }
+            }
+            LastZipDeferredCount = deferred;
             return skipped.Count == 0 ? null : string.Join("、", skipped.ToArray());
         }
+
+        public static int LastZipDeferredCount;
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        static extern bool MoveFileEx(string lpExistingFileName, string lpNewFileName, int dwFlags);
+        const int MOVEFILE_REPLACE_EXISTING = 1;
+        const int MOVEFILE_DELAY_UNTIL_REBOOT = 4;
 
         static void CreateShortcuts()
         {
@@ -598,7 +642,7 @@ namespace LangYuSetup
             lTitle.SetBounds(96, 30, 300, 34);
 
             var ver = new Label();
-            ver.Text = "v1.5.11 · GNU GPL v3";
+            ver.Text = "v1.5.12 · GNU GPL v3";
             ver.Font = new Font("Microsoft YaHei UI", 8.5F);
             ver.ForeColor = Color.FromArgb(152, 160, 176);
             ver.BackColor = Color.Transparent;
@@ -723,11 +767,11 @@ namespace LangYuSetup
                         {
                             bar.Value = 100;
                             lHint.Text = "安装完成";
-                            string extra = result.Length > 3 ? "\n\n⚠ " + result.Substring(3) : "";
-                            lInfo.Text = "装好了。\n" +
+                            string extra = result.Length > 3 ? "\n\n提示：" + result.Substring(3) : "";
+                            lInfo.Text = "装好了（狼语已放到输入法方案第一位）。\n" +
                                          "① 按 Win+Space（或点任务栏右下角）切到“狼语输入法”就能打拼音；\n" +
                                          "② 在任何输入框里按一下右 Alt 说一句，说完再按一下就上屏；\n" +
-                                         "③ 桌面点“狼语输入法”可以打开工作台调设置。" +
+                                         "③ 桌面点“狼语输入法”打开工作台调设置、换皮肤；输入法图标右击只保留“重新部署”。" +
                                          extra;
                             btnGo.Text = "完成";
                             btnGo.Enabled = true;

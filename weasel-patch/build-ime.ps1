@@ -109,6 +109,9 @@ if ($NoRepatch) {
     foreach ($f in $brandTargets) {
         & (Join-Path $PSScriptRoot 'patch-icons.ps1') -Target (Join-Path $OutDir $f) -IconPath $IconPath -GroupId 100 -BaseIconId 20000
     }
+    foreach ($f in $brandTargets) {
+        & (Join-Path $PSScriptRoot 'patch-menu.ps1') -Target (Join-Path $OutDir $f)
+    }
 }
 
 # ---------- 3. 双击部署器的入口：本项目自己的桩（由 build.ps1 编译） ----------

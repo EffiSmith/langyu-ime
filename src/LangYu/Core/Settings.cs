@@ -273,7 +273,11 @@ namespace LangYu
             {
                 if (Secrets.Available)
                 {
-                    try { c.Save(); Paths.Log("配置里的明文密钥已升级为加密存储"); } catch { }
+                    try { c.Save(); Paths.Log("配置里的明文密钥已升级为加密存储"); }
+                    catch (Exception ex)
+                    {
+                        Secrets.LastProblem = "密钥自动转成加密存储失败（" + ex.Message + "），请在工作台重新填一次密钥保存";
+                    }
                 }
                 else if (Secrets.LastProblem == null)
                 {
