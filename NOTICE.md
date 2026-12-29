@@ -1,6 +1,6 @@
 # NOTICE — 狼语输入法 (LangYu)
 
-**版本**：v1.5.1
+**版本**：v1.5.2
 **版权**：Copyright (C) 2026 EffiSmith
 **许可**：GNU General Public License v3.0（全文见 `LICENSE`）
 

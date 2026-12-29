@@ -1,0 +1,82 @@
+# 狼语输入法 · 默认拼音方案
+# 词库来自 Rime 朙月拼音（luna_pinyin），按 GNU GPL v3 随本程序分发
+# encoding: utf-8
+
+schema:
+  schema_id: langyu_pinyin
+  name: 狼语拼音
+  version: "1.0"
+  author:
+    - EffiSmith
+  description: |
+    狼语输入法的默认拼音方案。
+    词库取自 Rime 朙月拼音，简体转换由 OpenCC 完成。
+
+switches:
+  - name: ascii_mode
+    reset: 0
+    states: [ 中文, 西文 ]
+  - name: full_shape
+    states: [ 半角, 全角 ]
+  - name: simplification
+    reset: 1
+    states: [ 漢字, 汉字 ]
+  - name: ascii_punct
+    states: [ ，。, ，． ]
+
+engine:
+  processors:
+    - ascii_composer
+    - recognizer
+    - key_binder
+    - speller
+    - punctuator
+    - selector
+    - navigator
+    - express_editor
+  segmentors:
+    - ascii_segmentor
+    - matcher
+    - abc_segmentor
+    - punct_segmentor
+    - fallback_segmentor
+  translators:
+    - punct_translator
+    - script_translator
+  filters:
+    - simplifier
+    - uniquifier
+
+speller:
+  alphabet: zyxwvutsrqponmlkjihgfedcba
+  delimiter: " '"
+  algebra:
+    - erase/^xx$/
+    - abbrev/^([a-z]).+$/$1/
+    - abbrev/^([zcs]h).+$/$1/
+    - derive/^([nl])ve$/$1ue/
+    - derive/^([jqxy])u$/$1v/
+    - derive/^([aoe])([ioun])$/$1$1$2/
+    - derive/^([aoe])(ng)?$/$1$1$2/
+    - derive/iu$/iou/
+    - derive/([ei])n$/$1ng/
+    - derive/([ei])ng$/$1n/
+    - derive/^([zcs])h/$1/
+    - derive/^([zcs])/$1h/
+
+translator:
+  dictionary: luna_pinyin
+  prism: luna_pinyin
+  preedit_format:
+    - xform/([nl])v/$1ü/
+    - xform/([nl])ue/$1üe/
+    - xform/([jqxy])v/$1u/
+
+punctuator:
+  import_preset: punctuation
+
+key_binder:
+  import_preset: default
+
+recognizer:
+  import_preset: default

@@ -77,6 +77,13 @@ if (Test-Path $rimeSrc) {
   # Rime 方案与词库模板（首次部署从这份初始化到 %APPDATA%\Rime）
   $dataSrc = Join-Path $rimeSrc "data"
   if (Test-Path $dataSrc) { Copy-Item $dataSrc (Join-Path $imeDir "data") -Recurse -Force }
+  # 上游 data 只有词典没有 *.schema.yaml，干净机器部署后会一个方案都没有、只能打字母。
+  # 这里补上随包的默认方案，并把 default.yaml 的 schema_list 收敛到它。
+  $rimeAssets = Join-Path $here "assets\rime"
+  if (Test-Path $rimeAssets) {
+    Copy-Item (Join-Path $rimeAssets "*") (Join-Path $imeDir "data") -Force
+    Write-Host "  已补入默认方案 langyu_pinyin"
+  } else { Write-Host "  警告：缺少 assets\rime，装到干净机器上将无法输入中文" -ForegroundColor Yellow }
   # 注册表模板
   $regDst = Join-Path $imeDir "reg"
   New-Item -ItemType Directory -Path $regDst -Force | Out-Null
