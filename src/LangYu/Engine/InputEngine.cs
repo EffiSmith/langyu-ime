@@ -1241,19 +1241,24 @@ namespace LangYu
         [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);
         [DllImport("user32.dll")] public static extern int GetWindowTextLength(IntPtr hWnd);
 
-        // 把可能残留按住的修饰键放开，避免注入的字符被当成快捷键吞掉
+        [DllImport("user32.dll")] static extern short GetAsyncKeyState(int vKey);
+
+        // 把可能残留按住的修饰键放开，避免注入的字符被当成快捷键吞掉。
+        // 只放此刻真的按住的那些：盲发全部 KEYUP 会把用户正在拖选文本的 Ctrl/Shift 打断。
         public static void ReleaseModifiers()
         {
             uint[] mods = new uint[] { 0x11, 0x12, 0x10, 0x5B, 0xA2, 0xA3, 0xA4, 0xA5, 0xA0, 0xA1, 0x5C };
             var list = new List<INPUT>();
             foreach (var vk in mods)
             {
+                if ((GetAsyncKeyState((int)vk) & 0x8000) == 0) continue;
                 INPUT up = new INPUT();
                 up.type = INPUT_KEYBOARD;
                 up.u.ki.wVk = (ushort)vk;
                 up.u.ki.dwFlags = KEYEVENTF_KEYUP;
                 list.Add(up);
             }
+            if (list.Count == 0) return;
             var arr = list.ToArray();
             SendInput((uint)arr.Length, arr, Marshal.SizeOf(typeof(INPUT)));
         }
@@ -1621,6 +1626,25 @@ namespace LangYu
                 autoItem.Checked = IsAutoStart();
             };
             menu.Items.Add(autoItem);
+            // 原生托盘菜单已经关掉（display_tray_icon: false），重新部署这个入口补到狼语自己的托盘上
+            var deployItem = new ToolStripMenuItem("重新部署词库");
+            deployItem.Click += delegate
+            {
+                var th = new System.Threading.Thread(new System.Threading.ThreadStart(delegate
+                {
+                    string err;
+                    bool okd = ImeBridge.Deploy(out err);
+                    try
+                    {
+                        tray.ShowBalloonTip(1500, "狼语输入法",
+                            okd ? "已重新部署，候选词更新完成" : "部署没成功：" + err, ToolTipIcon.Info);
+                    }
+                    catch { }
+                }));
+                th.IsBackground = true;
+                th.Start();
+            };
+            menu.Items.Add(deployItem);
             var hot = new ToolStripMenuItem("编辑热词");
             hot.Click += delegate { OpenConfig(); };
             menu.Items.Add(hot);
@@ -2395,7 +2419,16 @@ namespace LangYu
                 Paths.Log("发送完成：已发 " + sent + " 字节，录到 " + m.Length + " 字节，峰值音量=" + maxRms + "，检测到人声=" + hasSpeech);
                 asr.SendLast();
                 Paths.Log("结束帧已发出，等识别…");
-                string text = asr.WaitResult(9000);
+                // 讯飞是流式出字，9 秒足够；OpenAI 兼容接口是"整段上传后再等远端转写"，
+                // 30～45 秒的长句在常见上行带宽下必超 9 秒，会被一律判成"识别出错"。
+                // 这里按音频时长给预算：30 秒基准 + 每分钟音频 1 分钟，上限 150 秒。
+                int waitMs = 9000;
+                if (string.Equals(cfg.Provider, "openai", StringComparison.OrdinalIgnoreCase))
+                {
+                    int audioSec = m.Length / 32000;                 // 16 kHz · 16 bit · 单声道
+                    waitMs = 30000 + Math.Min(audioSec * 1000, 120000);
+                }
+                string text = asr.WaitResult(waitMs);
                 if (string.IsNullOrEmpty(text))
                 {
                     string err = asr.Error;
@@ -2957,6 +2990,12 @@ namespace LangYu
             if (cmd == "saveKeys")
             {
                 var ps = arg.Split('|');
+                // 密钥里本来就可能带 |（某些中转服务发的 key 是 base64 变体）。
+                // 最后一段是 aiKey，多出来的段全部并回去，避免整排字段错位。
+                if (ps.Length > 7)
+                {
+                    ps = new string[] { ps[0], ps[1], ps[2], ps[3], ps[4], ps[5], string.Join("|", ps, 6, ps.Length - 6) };
+                }
                 bool baseRejected = false;
                 // 新格式：provider|appid|apiKey|apiSecret|aiBase|aiModel|aiKey
                 if (ps.Length >= 7)
@@ -2982,7 +3021,8 @@ namespace LangYu
                 else { ToastJs("密钥没填全"); return; }
                 app.Cfg.Save();
                 PushState();
-                if (baseRejected) ToastJs("接口地址只接受 https:// 或本机回环地址，已回退默认");
+                if (Secrets.LastProblem != null) ToastJs(Secrets.LastProblem);
+                else if (baseRejected) ToastJs("接口地址只接受 https:// 或本机回环地址，已回退默认");
                 else ToastJs(app.Cfg.KeysReady ? "已保存，按快捷键说一句试试" : "还没填全：按当前引擎把对应几项填齐");
                 return;
             }

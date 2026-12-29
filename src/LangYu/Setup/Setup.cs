@@ -20,6 +20,7 @@
 //  完整声明见随附的 NOTICE.md。
 // -----------------------------------------------------------------------------
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
@@ -194,6 +195,10 @@ namespace LangYuSetup
                 p(8, "正在清理旧版目录…");
                 CleanOldInstall();
 
+                p(11, "正在检查文件占用…");
+                // 装之前先问一遍：DLL 被宿主进程映射着的话，覆盖和改名都会失败
+                string locked = ImeSetup.ProbeLocked(TargetDir);
+
                 p(12, "正在准备安装目录…");
                 if (!Directory.Exists(TargetDir)) Directory.CreateDirectory(TargetDir);
 
@@ -216,13 +221,26 @@ namespace LangYuSetup
                 }
 
                 p(24, "正在写入文件…");
-                ExtractZip(zip, TargetDir);
+                string skipped = ExtractZip(zip, TargetDir);
                 try { File.Delete(zip); } catch { }
+
+                var extra = new List<string>();
+                if (skipped != null)
+                {
+                    string s = skipped.Length > 150 ? skipped.Substring(0, 150) + "…" : skipped;
+                    extra.Add("有文件正被占用没能更新：" + s + "；关掉正在用输入法的程序（浏览器、Office、聊天工具）或重启后再装一次");
+                }
+                if (locked != null) extra.Add("安装前检测到仍被占用的组件：" + locked);
 
                 p(28, "正在安装输入法组件…");
                 string r = ImeSetup.Install(TargetDir, ImeDir, p);
                 if (!(r == "ok" || r.StartsWith("ok|"))) return r;
                 string note = r.Length > 3 ? r.Substring(3) : null;
+                if (extra.Count > 0)
+                {
+                    string ex = string.Join("；", extra.ToArray());
+                    note = note == null ? ex : note + "；" + ex;
+                }
 
                 p(94, "正在创建快捷方式…");
                 CreateShortcuts();
@@ -327,9 +345,15 @@ namespace LangYuSetup
             catch { }
         }
 
-        static void ExtractZip(string zip, string dir)
+        /// <summary>
+        /// 解压 payload。返回被占用而没写进去的文件清单（null = 全部写成功）。
+        /// 旧版这里用 File.Create 直接覆盖，只要有一个文件被输入法宿主进程映射住就抛异常，
+        /// 整个安装停在"正在写入文件"，而 ime\ 目录里留下半新半旧的混合状态——这就是
+        /// "升级覆盖失败"最直接的原因。现在单文件失败只跳过并记账，安装继续往下走。
+        /// </summary>
+        static string ExtractZip(string zip, string dir)
         {
-            // .NET Framework 自带 ZipArchive 在 System.IO.Compression 里，避免依赖 ZipFile
+            var skipped = new List<string>();
             string rootFull = Path.GetFullPath(dir);
             if (!rootFull.EndsWith(Path.DirectorySeparatorChar.ToString())) rootFull += Path.DirectorySeparatorChar;
             using (var fs = File.OpenRead(zip))
@@ -348,15 +372,27 @@ namespace LangYuSetup
                     }
                     string parent = Path.GetDirectoryName(full);
                     if (!string.IsNullOrEmpty(parent) && !Directory.Exists(parent)) Directory.CreateDirectory(parent);
-                    using (var es = entry.Open())
-                    using (var of = File.Create(full))
+                    bool ok = false;
+                    for (int i = 0; i < 4 && !ok; i++)
                     {
-                        byte[] buf = new byte[81920];
-                        int n;
-                        while ((n = es.Read(buf, 0, buf.Length)) > 0) of.Write(buf, 0, n);
+                        try
+                        {
+                            if (i > 0) System.Threading.Thread.Sleep(300);
+                            using (var es = entry.Open())
+                            using (var of = new FileStream(full, FileMode.Create, FileAccess.Write, FileShare.None))
+                            {
+                                byte[] buf = new byte[81920];
+                                int n;
+                                while ((n = es.Read(buf, 0, buf.Length)) > 0) of.Write(buf, 0, n);
+                            }
+                            ok = true;
+                        }
+                        catch { }
                     }
+                    if (!ok) skipped.Add(entry.FullName.Replace('/', '\\'));
                 }
             }
+            return skipped.Count == 0 ? null : string.Join("、", skipped.ToArray());
         }
 
         static void CreateShortcuts()
@@ -562,7 +598,7 @@ namespace LangYuSetup
             lTitle.SetBounds(96, 30, 300, 34);
 
             var ver = new Label();
-            ver.Text = "v1.5.6 · GNU GPL v3";
+            ver.Text = "v1.5.8 · GNU GPL v3";
             ver.Font = new Font("Microsoft YaHei UI", 8.5F);
             ver.ForeColor = Color.FromArgb(152, 160, 176);
             ver.BackColor = Color.Transparent;

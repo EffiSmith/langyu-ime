@@ -107,12 +107,26 @@ namespace LangYu
             try { return File.ReadAllText(p, Encoding.UTF8); } catch { return ""; }
         }
 
+        /// <summary>改写用户 Rime 配置前，留一份首次原件（.bak-langyu），只留一份不堆积。</summary>
+        static void BackupOnce(string p)
+        {
+            try
+            {
+                if (!File.Exists(p)) return;
+                string bk = p + ".bak-langyu";
+                if (!File.Exists(bk)) File.Copy(p, bk, true);
+            }
+            catch { }
+        }
+
         static void Write(string name, string text)
         {
             try
             {
                 string p = F(name);
                 if (!Directory.Exists(RimeDir)) Directory.CreateDirectory(RimeDir);
+                // 这些文件可能是用户自己配好的（雾凇、小狼毫），改之前先留底
+                BackupOnce(p);
                 File.WriteAllText(p, text, new UTF8Encoding(false));
             }
             catch { }
@@ -583,6 +597,7 @@ namespace LangYu
                     }
                     if (!hit) keep.Add(line);
                 }
+                BackupOnce(p);
                 File.WriteAllText(p, string.Join("\r\n", keep.ToArray()) + "\r\n", new UTF8Encoding(false));
             }
             catch { }

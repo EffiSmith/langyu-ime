@@ -17,6 +17,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Text;
 
 namespace LangYuSetup
@@ -266,11 +267,12 @@ namespace LangYuSetup
 
                 p(42, "正在部署 64 位输入法组件…");
                 string err = null;
-                if (!DeployDll(Path.Combine(imeDir, "weaselx64.dll"), Sys32, "System32-weasel.dll", out err))
+                bool pend64 = false, pend32 = false;
+                if (!DeployDll(Path.Combine(imeDir, "weaselx64.dll"), Sys32, "System32-weasel.dll", out err, out pend64))
                     return "无法写入 System32\\weasel.dll：" + err;
 
                 p(50, "正在部署 32 位输入法组件…");
-                if (!DeployDll(Path.Combine(imeDir, "weasel.dll"), SysWow, "SysWOW64-weasel.dll", out err))
+                if (!DeployDll(Path.Combine(imeDir, "weasel.dll"), SysWow, "SysWOW64-weasel.dll", out err, out pend32))
                     return "无法写入 SysWOW64\\weasel.dll：" + err;
 
                 p(58, "正在注册输入法…");
@@ -284,6 +286,7 @@ namespace LangYuSetup
                     return "写入输入法路径失败：" + err;
 
                 p(66, "正在启动输入法服务…");
+                CloseUpdateCheck();
                 StartServer(imeDir, installDir);
 
                 p(72, "正在把输入法加入你的输入法列表…");
@@ -301,6 +304,13 @@ namespace LangYuSetup
                 StartServer(imeDir, installDir);
 
                 var all = new List<string>();
+                if (pend64 || pend32)
+                {
+                    var pl = new List<string>();
+                    if (pend64) pl.Add("System32\\weasel.dll");
+                    if (pend32) pl.Add("SysWOW64\\weasel.dll");
+                    all.Add("以下系统组件正被占用，已安排在重启后替换：" + string.Join("、", pl.ToArray()) + "；重启后打一次字才会用上新版本");
+                }
                 if (tookRun)
                 {
                     all.Add("检测到本机原先装过小狼毫，接管前已备份它；建议先卸载小狼毫，避免两套服务抢同一个命名管道");
@@ -388,25 +398,104 @@ namespace LangYuSetup
             catch { }
         }
 
-        static bool DeployDll(string src, string dst, string backupName, out string err)
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        static extern bool MoveFileEx(string existing, string newName, int flags);
+        const int MOVEFILE_REPLACE_EXISTING = 1;
+        const int MOVEFILE_DELAY_UNTIL_REBOOT = 4;
+
+        /// <summary>能以独占方式打开 = 没有进程映射着这个文件。</summary>
+        static bool CanExclusive(string path)
+        {
+            try
+            {
+                if (!File.Exists(path)) return true;
+                using (var fs = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) { }
+                return true;
+            }
+            catch { return false; }
+        }
+
+        /// <summary>安装前探测会被占用的关键文件，返回逗号分隔清单；没有占用返回 null。</summary>
+        public static string ProbeLocked(string installDir)
+        {
+            var locked = new List<string>();
+            string ime = Path.Combine(installDir, "ime");
+            foreach (string f in new string[] { "weaselx64.dll", "weasel.dll", "WeaselServer.exe", "WeaselDeployer.console.exe" })
+            {
+                if (!CanExclusive(Path.Combine(ime, f))) locked.Add("ime\\" + f);
+            }
+            if (!CanExclusive(Sys32)) locked.Add("System32\\weasel.dll");
+            if (!CanExclusive(SysWow)) locked.Add("SysWOW64\\weasel.dll");
+            return locked.Count == 0 ? null : string.Join("、", locked.ToArray());
+        }
+
+        /// <summary>
+        /// 把 src 铺到 dst。
+        /// 旧版这里的两个毛病：①只在"备份文件不存在"时才备份，升级第二次起会把已经替换过的
+        /// 狼语 DLL 当成小狼毫原件存进备份目录，卸载时"还原"回狼语版、上游原件永久丢失；
+        /// ②改名失败（DLL 正被输入法宿主映射）后异常被吞，紧接着直接覆盖同一个文件必然抛
+        /// IOException，整个安装卡在"部署组件"这步。现在：备份前先认出目标是不是我们自己的
+        /// 文件；改名失败改为重试，仍不行就登记成重启后替换（pending），不再让安装中断。
+        /// </summary>
+        static bool DeployDll(string src, string dst, string backupName, out string err, out bool pending)
         {
             err = null;
+            pending = false;
             try
             {
                 if (!File.Exists(src)) { err = "找不到源文件 " + src; return false; }
                 if (File.Exists(dst))
                 {
                     string bk = Path.Combine(BackupDir, backupName);
-                    // 只在第一次备份：重复安装时不把已替换过的文件当成“原件”
-                    if (!File.Exists(bk)) { File.Copy(dst, bk, true); }
+                    bool dstIsOurs = false;
+                    try { dstIsOurs = new FileInfo(dst).Length == new FileInfo(src).Length; } catch { }
+                    if (!dstIsOurs && !File.Exists(bk)) { File.Copy(dst, bk, true); }
+
                     string old = dst + ".replaced";
                     try { if (File.Exists(old)) File.Delete(old); } catch { }
-                    try { File.Move(dst, old); } catch { }
+                    bool moved = false;
+                    try { File.Move(dst, old); moved = true; } catch { }
+                    for (int i = 0; i < 5 && !moved; i++)
+                    {
+                        System.Threading.Thread.Sleep(400);
+                        try { File.Move(dst, old); moved = true; } catch { }
+                    }
+                    if (!moved)
+                    {
+                        // 改名都失败说明正被进程映射：登记成重启后替换，不中断安装
+                        string staged = dst + ".new";
+                        try
+                        {
+                            File.Copy(src, staged, true);
+                            if (MoveFileEx(staged, dst, MOVEFILE_REPLACE_EXISTING | MOVEFILE_DELAY_UNTIL_REBOOT))
+                            {
+                                pending = true;
+                                return true;
+                            }
+                        }
+                        catch { }
+                        err = "文件正被其它程序占用（" + Path.GetFileName(dst) + "），重启电脑后再装一次";
+                        return false;
+                    }
                 }
                 File.Copy(src, dst, true);
+                try { string done = dst + ".replaced"; if (File.Exists(done)) File.Delete(done); } catch { }
                 return true;
             }
             catch (Exception ex) { err = ex.Message; return false; }
+        }
+
+        /// <summary>关掉上游 WeaselServer 里的 WinSparkle 自动检查更新（它默认会周期访问 http 的 appcast）。</summary>
+        static void CloseUpdateCheck()
+        {
+            try
+            {
+                using (var k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(@"Software\Rime\Weasel\Updates"))
+                {
+                    if (k != null) k.SetValue("check_update", 0, Microsoft.Win32.RegistryValueKind.DWord);
+                }
+            }
+            catch { }
         }
 
         static void RestoreDll(string dst, string backupName, List<string> notes)
@@ -432,10 +521,27 @@ namespace LangYuSetup
                         {
                             string old = dst + ".replaced";
                             try { if (File.Exists(old)) File.Delete(old); } catch { }
-                            try { File.Move(dst, old); } catch { }
-                            try { if (File.Exists(old)) File.Delete(old); } catch { }
+                            bool moved = false;
+                            try { File.Move(dst, old); moved = true; } catch { }
+                            if (moved)
+                            {
+                                try { if (File.Exists(old)) File.Delete(old); } catch { }
+                            }
+                            // 只有真的不在了才算删掉；改名/删除都被占用挡住时如实告知
+                            if (File.Exists(dst))
+                            {
+                                try { MoveFileEx(dst, null, MOVEFILE_DELAY_UNTIL_REBOOT); } catch { }
+                                notes.Add("系统组件 " + Path.GetFileName(dst) + " 正被占用，已安排在重启后删除");
+                            }
+                            else
+                            {
+                                notes.Add("已删除 " + dst);
+                            }
                         }
-                        notes.Add("已删除 " + dst);
+                        else
+                        {
+                            notes.Add("已删除 " + dst);
+                        }
                     }
                     catch (Exception ex) { notes.Add("移除 " + dst + " 失败：" + ex.Message); }
                 }

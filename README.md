@@ -17,7 +17,7 @@
 - 设置、词库、皮肤全部集中在一个本地工作台里
 - 无账号、无云同步、无遥测
 
-它不是"套壳输入法"，语音识别、文本管线、场合感知、候选记忆都是独立实现，可单独阅读与替换。
+它不是"套壳输入法"：语音识别、文本管线、场合感知都是独立实现，可单独阅读与替换；候选词学习沿用 Rime 上游的 user_dict 机制。
 
 ---
 
@@ -26,9 +26,9 @@
 | 模块 | 能力 |
 |---|---|
 | 语音输入 | 讯飞听写（流式 WebSocket）与 OpenAI 兼容协议（整段上传）双引擎，界面上切换 |
-| 文本管线 | 自动标点、口语去重、中英空格处理、热词替换 |
+| 文本管线 | 空白与中英边界规范化、句尾补句号（不改写你的原话） |
 | 场合感知 | 按前台进程识别写作场合（办公 / 聊天 / 代码 / 终端 / 文档 / 邮件），调整输出风格 |
-| 候选记忆 | 同一拼音选过的位置本地记忆，下次自动提前，零额外体积 |
+| 候选词学习 | 沿用 Rime 上游的 user_dict：选过的词下次靠前，零额外体积 |
 | 工作台 | 6 个页面：语音 / 历史 / 词库 / 皮肤 / 输入法 / 设置，WebView2 渲染 |
 | 皮肤 | 极简白、钢青等多套配色 |
 | 隐私 | 配置与历史只落本机 `%APPDATA%\狼语输入法\`，不上传 |
@@ -41,7 +41,7 @@
 
 1. 下载 `狼语输入法安装程序.exe`
 2. 双击安装（装到 `C:\Program Files\狼语输入法`，会弹一次管理员确认）
-3. 装完 `Win+Space` 里选「狼语输入法」打拼音；右 Alt 说话上屏
+3. 装完 `Win+Space` 里选「狼语输入法」打拼音；按 Alt 说话上屏
 4. 桌面会出现「狼语输入法」快捷方式，双击打开工作台
 
 > 输入法本体要写 `System32\weasel.dll` 和 `HKLM` 注册表，所以安装必须管理员权限。装前会备份原文件，卸载时自动还原。
@@ -50,11 +50,11 @@
 
 1. 打开工作台 →「设置」→「语音引擎」，选择讯飞听写或 OpenAI 兼容
 2. 填入你自己的密钥，点「保存密钥」，看到绿字「已配置」即可
-3. 默认热键是**右 Alt**：按一下开始说话，再按一下结束并上屏
+3. 默认热键是 **Alt**（左、右都认）：按一下开始说话，再按一下结束并上屏
 4. 热键可在「设置」里改成别的键，也可设为"Alt 左右都行"
 
 > 密钥只写在本机 `%APPDATA%\狼语输入法\config.ini`，不随安装包分发，不上传任何服务器。
-> 唯一的出网请求是你在说话时直接发给你自己填的那家语音服务商。
+> 你说话时的音频只发给你自己填的那家语音服务商。另外，随包的上游输入法服务（WeaselServer）本身带一个更新检查组件，安装时已把它的自动检查关掉（`HKCU\Software\Rime\Weasel\Updates` 下 `check_update=0`）。
 
 ---
 
@@ -111,14 +111,14 @@ src/LangYu/
   Core/Settings.cs         配置读写与密钥校验
   Core/OpenAiAsr.cs        OpenAI 兼容协议的整段上传实现
   Core/AppProfile.cs       前台应用场合识别
-  Core/TextPipeline.cs     标点、纠错、热词管线
-  Core/ImeBridge.cs        输入法桥接
+  Core/TextPipeline.cs     空白/中英边界规范化与句尾补句号
+  Core/ImeBridge.cs        输入法桥接（皮肤、短语、词库规模、部署）
   Setup/Setup.cs           安装器
   UI/workbench.html        工作台界面
-build/
-  build.ps1                一键构建
-  payload/                 安装器要释放的文件
-assets/                    图标等资源
+build.ps1                  一键构建（在仓库根，不在 build/ 下）
+build/                     构建产物目录（payload/、out/）
+assets/                    图标、出厂皮肤、随包 Rime 方案与词库
+weasel-patch/              上游二进制补丁脚本与 pristine 原件
 ```
 
 ---
@@ -141,15 +141,15 @@ assets/                    图标等资源
 | 上游基线 | Weasel 0.18.x（tag `0.18.0`） |
 | 上游基线源码 | <https://github.com/rime/weasel/tree/0.18.0> |
 | 改造方向 | 把 C++ 实现的界面与交互层，改写为独立的 C# 语音输入层 + WebView2 工作台；输入法内核仍由 Rime 提供 |
-| 新增部分 | 语音输入（双引擎）、文本管线、场合感知、候选位置记忆、Rime 配置桥接、单文件安装器 |
+| 新增部分 | 语音输入（双引擎）、文本管线、场合感知、Rime 配置桥接、单文件安装器 |
 | 分发边界 | 随包分发**改造过的上游 Weasel 二进制组件**（含 `rime.dll` 引擎、`WinSparkle.dll`、托盘服务进程与词库）；改造方法与对应源码全部公开在 `weasel-patch\` |
 
-按 GPLv3 要求，本项目的完整对应源码随二进制一同提供（`langyu-src-v1.5.6.zip` 与公开仓库 <https://atomgit.com/gcw_8Mf8PeHV/langyu-ime>），步骤见 [docs/构建说明.md](docs/构建说明.md)。完整声明见 [NOTICE.md](NOTICE.md)，许可全文见 [LICENSE](LICENSE)。
+按 GPLv3 要求，本项目的完整对应源码随二进制一同提供（`langyu-src-v1.5.8.zip` 与公开仓库 <https://atomgit.com/gcw_8Mf8PeHV/langyu-ime>），步骤见 [docs/构建说明.md](docs/构建说明.md)。完整声明见 [NOTICE.md](NOTICE.md)，许可全文见 [LICENSE](LICENSE)。
 
 可复现性说明（别把它理解成“安装包能逐字节复现”）：
 
 - **逐字节一致**：输入法本体的全部文件 —— `weaselx64.dll`（1 111 040 B）、`weasel.dll`（969 728 B）、`WeaselServer.exe`（2 266 112 B）、`rime.dll`、`WinSparkle.dll`、`data\` 整个目录。它们由 `weasel-patch\pristine\` 里的上游原样件跑 `patch-strings.ps1` + `patch-icons.ps1` 现场生成，SHA256 可对。
-- **体积一致、字节不同**：`狼语输入法.exe`（157 184 B）与部署器桩（39 424 B）。两次编译差 47 个字节，位置在 PE 校验和与程序集 MVID，代码段完全相同——这是 `csc` 的必然行为，不代表内容有差异。
+- **体积一致、字节不同**：`狼语输入法.exe`与部署器桩（39 424 B）。两次编译差 48 个字节（主程序）、18 个字节（桩），位置在 COFF 时间戳、程序集 MVID 及由 MVID 派生的 GUID，代码段完全相同——这是 `csc` 的必然行为，不代表内容有差异。
 - **会浮动**：`狼语输入法安装程序.exe` 发布版 11 884 032 B，重建通常差几百字节到几十 KB，来自 `payload.zip` 压缩流。
 - **前提**：`weasel-patch\pristine\` 必须完整（源码包里带齐了，删了就得从 Weasel 0.18.0 官方安装包补回，见 `weasel-patch\README.md` 的清单）。
 

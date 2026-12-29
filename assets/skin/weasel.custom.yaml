@@ -94,7 +94,10 @@ patch:
   # ---------------- 状态与托盘 ----------------
   show_notifications: true        # 切中英时给一次轻提示（800ms，不打扰）
   show_notifications_time: 800
-  style/display_tray_icon: true
+  # 输入法服务自带的那套托盘菜单（输入法设定 / 检查新版本 / 参加讨论 ……）属于上游程序，
+  # 里面几项在狼语里用不了：输入法设定要打开上游设置程序（没有随包），
+  # 检查新版本会去连上游的更新地址。关掉它，托盘只保留狼语自己那一个。
+  style/display_tray_icon: false
   style/ascii_tip_follow_cursor: true
 
   # ---------------- 其他可调项（按需解锁）----------------

@@ -104,6 +104,9 @@ namespace LangYu
         // DPAPI 不可用时置 false，退化为不加密，至少不丢用户已填的密钥
         public static bool Available = true;
 
+        // 上次加密失败的原因；界面据此提示"密钥没能加密保存"，不让用户误以为现在是密文
+        public static string LastProblem = null;
+
         public static string Protect(string plain)
         {
             if (string.IsNullOrEmpty(plain)) return "";
@@ -111,9 +114,15 @@ namespace LangYu
             {
                 byte[] raw = Encoding.UTF8.GetBytes(plain);
                 byte[] enc = ProtectedData.Protect(raw, null, DataProtectionScope.CurrentUser);
+                LastProblem = null;
                 return Prefix + Convert.ToBase64String(enc);
             }
-            catch { Available = false; return plain; }
+            catch (Exception ex)
+            {
+                Available = false;
+                LastProblem = "密钥没能加密保存（系统加密接口不可用：" + ex.Message + "），现在是明文写在配置里";
+                return plain;
+            }
         }
 
         public static string Unprotect(string stored)
