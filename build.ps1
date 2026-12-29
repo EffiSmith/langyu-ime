@@ -29,7 +29,7 @@ if (Test-Path $ico) { $icoArg = @("/win32icon:$ico"); Copy-Item $ico (Join-Path 
 
 Write-Host "编译主程序…"
 & $csc /nologo /target:winexe /optimize+ /warn:4 /out:"$out\狼语输入法.exe" `
-  /r:System.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll `
+  /r:System.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll /r:System.Security.dll `
   /r:"$wv\Microsoft.Web.WebView2.Core.dll" /r:"$wv\Microsoft.Web.WebView2.WinForms.dll" `
   $icoArg $core
 if ($LASTEXITCODE -ne 0) { exit 1 }

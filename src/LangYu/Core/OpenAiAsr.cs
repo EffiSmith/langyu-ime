@@ -76,12 +76,14 @@ class OpenAiAsr
         return text;
     }
 
+    // 返回空串表示接口地址不可用（非 https 且非本机回环），此时不能发请求
     string BaseUrl()
     {
         string b = cfg.OpenAiBase;
-        if (b == null || b.Trim().Length == 0) b = "https://api.openai.com/v1";
-        b = b.Trim();
-        while (b.EndsWith("/")) b = b.Substring(0, b.Length - 1);
+        if (b == null || b.Trim().Length == 0) return Config.DefaultBase;
+        b = Config.CheckBase(b.Trim());
+        if (b.Length == 0) return "";
+        while (b.Length > 8 && b.EndsWith("/")) b = b.Substring(0, b.Length - 1);
         return b;
     }
 
@@ -112,7 +114,14 @@ class OpenAiAsr
             if (audio.Length < 3200) { Error = "录音太短"; return; }
 
             byte[] wav = WrapWav(audio, 16000, 1, 16);
-            string url = BaseUrl() + "/audio/transcriptions";
+            string baseUrl = BaseUrl();
+            if (baseUrl.Length == 0)
+            {
+                Error = "接口地址必须是 https（本机 127.0.0.1 / localhost 除外），已拒绝发送";
+                Paths.Log("openai: 拒绝非 https 的接口地址，未发起请求");
+                return;
+            }
+            string url = baseUrl + "/audio/transcriptions";
             string bd = "----LangYuBoundary" + DateTime.Now.Ticks.ToString("x");
 
             var pre = new StringBuilder();
@@ -126,7 +135,7 @@ class OpenAiAsr
             post.Append("Content-Disposition: form-data; name=\"model\"\r\n\r\n");
             post.Append(cfg.OpenAiModel).Append("\r\n");
             // 百炼兼容模式不认 language 字段，按服务地址判断而不是猜模型名
-            bool isDashscope = BaseUrl().IndexOf("dashscope", StringComparison.OrdinalIgnoreCase) >= 0;
+            bool isDashscope = baseUrl.IndexOf("dashscope", StringComparison.OrdinalIgnoreCase) >= 0;
             if (!isDashscope)
             {
                 post.Append("--").Append(bd).Append("\r\n");
@@ -234,35 +243,55 @@ class OpenAiAsr
         return o;
     }
 
-    // 取 JSON 里某个字符串字段，顺带还原 \n \r \t \uXXXX 转义
+    // 取 JSON 里某个字符串字段。只认「键」的位置（前面是 { 或 ,），
+    // 免得别的字段值里恰好出现同样的词就取错；转义按标准还原。
     static string JsonStr(string json, string key)
     {
-        int i = json.IndexOf(key, StringComparison.Ordinal);
-        if (i < 0) return "";
-        i = json.IndexOf(':', i);
-        if (i < 0) return "";
-        int q = json.IndexOf('"', i);
-        if (q < 0) return "";
+        int from = 0;
+        while (true)
+        {
+            int i = json.IndexOf(key, from, StringComparison.Ordinal);
+            if (i < 0) return "";
+            int p = i - 1;
+            while (p >= 0 && (json[p] == ' ' || json[p] == '\t' || json[p] == '\r' || json[p] == '\n')) p--;
+            if (p >= 0 && (json[p] == '{' || json[p] == ','))
+            {
+                int c = json.IndexOf(':', i + key.Length);
+                if (c >= 0)
+                {
+                    int q = c + 1;
+                    while (q < json.Length && (json[q] == ' ' || json[q] == '\t' || json[q] == '\r' || json[q] == '\n')) q++;
+                    if (q < json.Length && json[q] == '"') return JsonUnescape(json, q + 1);
+                }
+            }
+            from = i + key.Length;
+        }
+    }
+
+    static string JsonUnescape(string json, int start)
+    {
         var sb = new StringBuilder();
-        for (int k = q + 1; k < json.Length; k++)
+        for (int k = start; k < json.Length; k++)
         {
             char ch = json[k];
             if (ch == '\\')
             {
-                k++;
-                if (k >= json.Length) break;
-                char e = json[k];
+                if (k + 1 >= json.Length) break;
+                char e = json[++k];
                 if (e == 'n') sb.Append('\n');
                 else if (e == 'r') sb.Append('\r');
                 else if (e == 't') sb.Append('\t');
+                else if (e == 'b') sb.Append('\b');
+                else if (e == 'f') sb.Append('\f');
                 else if (e == 'u' && k + 4 < json.Length)
                 {
-                    string hex = json.Substring(k + 1, 4);
                     int cp;
-                    if (int.TryParse(hex, System.Globalization.NumberStyles.HexNumber,
+                    if (int.TryParse(json.Substring(k + 1, 4), System.Globalization.NumberStyles.HexNumber,
                                      System.Globalization.CultureInfo.InvariantCulture, out cp))
+                    {
                         sb.Append((char)cp);
-                    k += 4;
+                        k += 4;
+                    }
                 }
                 else sb.Append(e);
             }

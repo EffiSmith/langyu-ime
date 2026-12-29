@@ -167,6 +167,37 @@ namespace LangYu
             int GetMute([MarshalAs(UnmanagedType.Bool)] out bool mute);
         }
 
+        // 只读自检：报告默认麦克风的音量与静音状态，绝不改动系统设置。
+        // 启动时只调这个，用户没点过「麦克风自检」就绝不碰系统音量。
+        public static string Inspect()
+        {
+            try
+            {
+                var enumerator = (IMMDeviceEnumerator)(new MMDeviceEnumerator());
+                IMMDevice dev = null;
+                int hr = enumerator.GetDefaultAudioEndpoint(1, 0, out dev);
+                if (hr != 0 || dev == null) return "取默认麦克风失败 hr=" + hr;
+                Guid iid = new Guid("5CDF2C82-841E-4546-9722-0CF74078229A");
+                object o = null;
+                hr = dev.Activate(ref iid, 1, IntPtr.Zero, out o);
+                if (hr != 0 || o == null) return "打开音量控制失败 hr=" + hr;
+                var vol = (IAudioEndpointVolume)o;
+                float old = 0;
+                vol.GetMasterVolumeLevelScalar(out old);
+                bool mute = false;
+                vol.GetMute(out mute);
+                if (!mute && old >= 0.30f)
+                    return "麦克风音量 " + Math.Round(old * 100) + "%，静音 False，无需调整";
+                return "麦克风音量偏低或静音（" + Math.Round(old * 100) + "% / 静音 " + mute
+                     + "），未自动调整；需要的话在工作台点「麦克风自检」";
+            }
+            catch (Exception ex)
+            {
+                return "麦克风状态读取失败：" + ex.Message;
+            }
+        }
+
+        // 显式提升：只有用户主动触发「麦克风自检」时才调用，会改系统音量
         public static string Boost()
         {
             try
@@ -716,7 +747,7 @@ namespace LangYu
         public bool EnableHotwords = true;
         public static readonly List<string> DebugRaw = new List<string>();
 
-        public AsrClient(Config c) { cfg = c; }
+        public AsrClient(Config c) { cfg = c; DebugRaw.Clear(); }   // 每次新会话清掉上一轮的原始帧
 
         static string Rfc1123()
         {
@@ -831,6 +862,8 @@ namespace LangYu
 
         void HandleMessage(string json)
         {
+            // 原始帧只留最近 200 条：这是排障用的，不该长期占内存
+            if (DebugRaw.Count >= 200) DebugRaw.RemoveAt(0);
             DebugRaw.Add(json.Length > 400 ? json.Substring(0, 400) : json);
             Paths.Log("ASR帧[" + DebugRaw.Count + "]: " + json.Length + " 字节");
             int code = JsonInt(json, "\"code\"");
@@ -863,35 +896,103 @@ namespace LangYu
                 }
                 catch { }
             }
-            if (json.IndexOf("\"status\":2", StringComparison.Ordinal) >= 0) done.Set();
+            if (HasStatus2(json)) done.Set();
+        }
+
+        // 结束帧判定：服务端可能回 "status":2 也可能 "status" : 2，别写死一种写法
+        static bool HasStatus2(string json)
+        {
+            int from = 0;
+            while (true)
+            {
+                int i = json.IndexOf("\"status\"", from, StringComparison.Ordinal);
+                if (i < 0) return false;
+                int c = json.IndexOf(':', i + 8);
+                if (c < 0) return false;
+                int q = c + 1;
+                while (q < json.Length && (json[q] == ' ' || json[q] == '\t')) q++;
+                if (q < json.Length && json[q] == '2')
+                {
+                    int e = q + 1;
+                    if (e >= json.Length) return true;
+                    char n = json[e];
+                    if (n == '}' || n == ',' || n == ']' || n == ' ' || n == '\r' || n == '\n' || n == '\t') return true;
+                }
+                from = i + 8;
+            }
+        }
+
+        // 只认「键」的位置（前面是 { 或 ,）：避免别的字段值里恰好出现同名词时取错
+        static bool AtKey(string json, int keyPos)
+        {
+            int p = keyPos - 1;
+            while (p >= 0 && (json[p] == ' ' || json[p] == '\t' || json[p] == '\r' || json[p] == '\n')) p--;
+            return p < 0 || json[p] == '{' || json[p] == ',';
         }
 
         static int JsonInt(string json, string key)
         {
-            int i = json.IndexOf(key, StringComparison.Ordinal);
-            if (i < 0) return -1;
-            i = json.IndexOf(':', i);
-            if (i < 0) return -1;
-            int j = i + 1;
-            while (j < json.Length && (json[j] == ' ')) j++;
-            int k = j;
-            while (k < json.Length && (char.IsDigit(json[k]) || json[k] == '-')) k++;
-            int v;
-            if (int.TryParse(json.Substring(j, k - j), out v)) return v;
-            return -1;
+            int from = 0;
+            while (true)
+            {
+                int i = json.IndexOf(key, from, StringComparison.Ordinal);
+                if (i < 0) return -1;
+                from = i + key.Length;
+                if (!AtKey(json, i)) continue;
+                int c = json.IndexOf(':', i + key.Length);
+                if (c < 0) return -1;
+                int j = c + 1;
+                while (j < json.Length && (json[j] == ' ' || json[j] == '\t' || json[j] == '\r' || json[j] == '\n')) j++;
+                int k = j;
+                while (k < json.Length && (char.IsDigit(json[k]) || json[k] == '-')) k++;
+                int v;
+                if (int.TryParse(json.Substring(j, k - j), out v)) return v;
+                return -1;
+            }
         }
 
         static string JsonStr(string json, string key)
         {
-            int i = json.IndexOf(key, StringComparison.Ordinal);
-            if (i < 0) return "";
-            i = json.IndexOf(':', i);
-            if (i < 0) return "";
-            int q1 = json.IndexOf('"', i);
-            if (q1 < 0) return "";
-            int q2 = json.IndexOf('"', q1 + 1);
-            if (q2 < 0) return "";
-            return json.Substring(q1 + 1, q2 - q1 - 1);
+            int from = 0;
+            while (true)
+            {
+                int i = json.IndexOf(key, from, StringComparison.Ordinal);
+                if (i < 0) return "";
+                from = i + key.Length;
+                if (!AtKey(json, i)) continue;
+                int c = json.IndexOf(':', i + key.Length);
+                if (c < 0) return "";
+                int q = c + 1;
+                while (q < json.Length && (json[q] == ' ' || json[q] == '\t' || json[q] == '\r' || json[q] == '\n')) q++;
+                if (q >= json.Length || json[q] != '"') return "";
+                var sb = new StringBuilder();
+                for (int k = q + 1; k < json.Length; k++)
+                {
+                    char ch = json[k];
+                    if (ch == '\\')
+                    {
+                        if (k + 1 >= json.Length) break;
+                        char e = json[++k];
+                        if (e == 'n') sb.Append('\n');
+                        else if (e == 'r') sb.Append('\r');
+                        else if (e == 't') sb.Append('\t');
+                        else if (e == 'u' && k + 4 < json.Length)
+                        {
+                            int cp;
+                            if (int.TryParse(json.Substring(k + 1, 4), System.Globalization.NumberStyles.HexNumber,
+                                             System.Globalization.CultureInfo.InvariantCulture, out cp))
+                            {
+                                sb.Append((char)cp);
+                                k += 4;
+                            }
+                        }
+                        else sb.Append(e);
+                    }
+                    else if (ch == '"') break;
+                    else sb.Append(ch);
+                }
+                return sb.ToString();
+            }
         }
 
         void SendRaw(string json)
@@ -1548,7 +1649,7 @@ namespace LangYu
             CtxPoll();
             Paths.Log("启动，热键=" + hk.Text + "，系统注册=" + (ok ? "ok" : "fail") + "，钩子=" + (hook != IntPtr.Zero ? "ok" : "fail") + "，按键轮询=on");
             MarkMenuChecked();
-            Paths.Log("麦克风自检：" + MicBoost.Boost());
+            Paths.Log("麦克风自检（只读）：" + MicBoost.Inspect());
             if (cfg.AutoStart && !IsAutoStart()) SetAutoStart(true);
             if (Array.IndexOf(Environment.GetCommandLineArgs(), "--workbench") >= 0)
             {
@@ -2670,8 +2771,8 @@ namespace LangYu
             {
                 if (ImeBridge.NeedsInit())
                 {
-                    ImeBridge.ApplySkin("langyu_aurora");
-                    DeployAsync("创意皮肤已写入输入法");
+                    // 不静默改别人的小狼毫配置：首次只记一笔，等用户在工作台皮肤页点选后再写盘部署
+                    Paths.Log("输入法皮肤尚未初始化：等用户在工作台皮肤页点选后再写入");
                 }
                 imeSkin = ImeBridge.CurrentSkin();
                 imePage = ImeBridge.PageSize();
@@ -3036,974 +3137,6 @@ namespace LangYu
         }
     }
 
-    class WorkbenchForm : Form
-    {
-        const int WB_W = 1080, WB_H = 700, NAV_W = 232, TITLE_H = 64, GAP = 36;
-        const int NAV_TOP = 104, NAV_H = 46, NAV_STEP = 54;
-
-        const int H_NONE = -1, H_MIN = 1, H_CLOSE = 2;
-        const int H_NAV0 = 10, H_NAV1 = 11, H_NAV2 = 12, H_NAV3 = 13;
-        const int H_SPEAK = 20, H_MODE_INPUT = 21, H_MODE_CLIP = 22, H_HKCHANGE = 23;
-        const int H_SAVE_HOT = 30, H_RESET_HOT = 31, H_CLEAR_HIS = 32, H_CHIP = 33;
-        const int H_OPEN_DIR = 40, H_OPEN_LOG = 41, H_AUTOSTART = 42, H_QUIT = 43, H_README = 44;
-        const int H_COPY_BASE = 200, H_CHIP_BASE = 300;
-
-        readonly TrayApp app;
-        float dpi = 1f;
-        int S(int v) { return (int)Math.Round(v * dpi); }
-        int P(int px) { return (int)Math.Round(px / dpi); }
-
-        Font fH1, fH2, fBody, fSmall, fTiny, fNav, fNum;
-        int page = 0;
-        int hover = H_NONE;
-        int listOffset = 0;
-        bool recordingHotkey = false;
-        string hotkeyDraft = "";
-        string toast = "";
-        DateTime toastUntil = DateTime.MinValue;
-        bool pressSpeak = false;
-
-        System.Windows.Forms.Timer tick;
-        TextBox hotBox;
-        List<HistoryItem> history = new List<HistoryItem>();
-        int today = 0;
-        static readonly string[] ChipWords = new string[] {
-            "会议","方案","确认","明天","预算","排期","复盘","客户","需求","上线",
-            "审批","合同","发票","报销","对接人","工单编号","异常处理","优先级"
-        };
-
-        [DllImport("user32.dll")] static extern bool ReleaseCapture();
-        [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
-
-        public WorkbenchForm(TrayApp owner)
-        {
-            app = owner;
-            float baseDpi = 1f;
-            try { uint d = GetDpi(); if (d >= 96) baseDpi = d / 96f; } catch { baseDpi = 1f; }
-            float fit = 1f;
-            try
-            {
-                var wa = Screen.PrimaryScreen.WorkingArea;
-                float fw = (float)wa.Width / (WB_W * baseDpi);
-                float fh = (float)wa.Height / (WB_H * baseDpi);
-                fit = Math.Min(1f, Math.Min(fw, fh));
-                if (fit > 1f) fit = 1f;
-                if (fit < 0.6f) fit = 0.6f;
-            }
-            catch { }
-            dpi = baseDpi * fit;
-
-            FormBorderStyle = FormBorderStyle.None;
-            AutoScaleMode = AutoScaleMode.None;
-            StartPosition = FormStartPosition.CenterScreen;
-            BackColor = Color.White;
-            DoubleBuffered = true;
-            KeyPreview = true;
-            Text = "狼语输入法";
-            ClientSize = new Size(S(WB_W), S(WB_H));
-            try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
-
-            fH1 = new Font("Microsoft YaHei UI", 21f, FontStyle.Bold, GraphicsUnit.Point);
-            fH2 = new Font("Microsoft YaHei UI", 15f, FontStyle.Bold, GraphicsUnit.Point);
-            fBody = new Font("Microsoft YaHei UI", 12f, FontStyle.Regular, GraphicsUnit.Point);
-            fSmall = new Font("Microsoft YaHei UI", 10.5f, FontStyle.Regular, GraphicsUnit.Point);
-            fTiny = new Font("Microsoft YaHei UI", 9f, FontStyle.Regular, GraphicsUnit.Point);
-            fNav = new Font("Microsoft YaHei UI", 12.5f, FontStyle.Regular, GraphicsUnit.Point);
-            fNum = new Font("Microsoft YaHei UI", 26f, FontStyle.Bold, GraphicsUnit.Point);
-
-            hotBox = new TextBox();
-            hotBox.Multiline = true;
-            hotBox.BorderStyle = BorderStyle.None;
-            hotBox.BackColor = Color.White;
-            hotBox.Font = new Font("Microsoft YaHei UI", 11.5f, FontStyle.Regular, GraphicsUnit.Point);
-            hotBox.ForeColor = Color.FromArgb(40, 46, 62);
-            hotBox.ScrollBars = ScrollBars.Vertical;
-            hotBox.Location = new Point(S(NAV_W + GAP + 36), S(242));
-            hotBox.Size = new Size(S(WB_W - NAV_W - GAP * 2 - 72), S(188));
-            hotBox.Visible = false;
-            Controls.Add(hotBox);
-
-            tick = new System.Windows.Forms.Timer();
-            tick.Interval = 110;
-            tick.Tick += delegate { OnTick(); };
-            tick.Start();
-
-            History.Changed += HistoryChanged;
-            LoadData();
-        }
-
-        [DllImport("user32.dll")] static extern uint GetDpiForSystem();
-        static uint GetDpi()
-        {
-            try { return GetDpiForSystem(); } catch { return 96; }
-        }
-
-        void HistoryChanged()
-        {
-            try
-            {
-                if (InvokeRequired) { BeginInvoke(new Action(HistoryChanged)); return; }
-                LoadData();
-                Invalidate();
-            }
-            catch { }
-        }
-
-        void LoadData()
-        {
-            history = History.Load(60);
-            today = History.CountToday();
-        }
-
-        public void RefreshUi()
-        {
-            if (InvokeRequired) { BeginInvoke(new Action(RefreshUi)); return; }
-            LoadData();
-            Invalidate();
-        }
-
-        protected override void OnDeactivate(EventArgs e)
-        {
-            base.OnDeactivate(e);
-            if (pressSpeak)
-            {
-                pressSpeak = false;
-                app.StopRecord();
-            }
-        }
-
-        protected override void OnShown(EventArgs e)
-        {
-            base.OnShown(e);
-            try
-            {
-                using (var p = Round(new Rectangle(0, 0, Width, Height), S(18)))
-                    Region = new Region(p);
-            }
-            catch { }
-            Activate();
-        }
-
-        protected override void OnFormClosing(FormClosingEventArgs e)
-        {
-            if (e.CloseReason == CloseReason.UserClosing)
-            {
-                e.Cancel = true;
-                Hide();
-                return;
-            }
-            base.OnFormClosing(e);
-        }
-
-        protected override void OnFormClosed(FormClosedEventArgs e)
-        {
-            try { History.Changed -= HistoryChanged; } catch { }
-            try { tick.Stop(); } catch { }
-            base.OnFormClosed(e);
-        }
-
-        void OnTick()
-        {
-            bool active = app.IsRecording;
-            if (active || recordingHotkey) Invalidate();
-            if (toast != "" && DateTime.Now > toastUntil) { toast = ""; Invalidate(); }
-        }
-
-        void ShowToast(string s)
-        {
-            toast = s;
-            toastUntil = DateTime.Now.AddMilliseconds(1800);
-            Invalidate();
-        }
-
-        // ---------------------------------------------------------------- 绘制基础
-
-        static GraphicsPath Round(Rectangle r, int radius)
-        {
-            var p = new GraphicsPath();
-            int d = radius * 2;
-            if (d > r.Height) d = r.Height;
-            if (d > r.Width) d = r.Width;
-            p.AddArc(r.X, r.Y, d, d, 180, 90);
-            p.AddArc(r.Right - d, r.Y, d, d, 270, 90);
-            p.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90);
-            p.AddArc(r.X, r.Bottom - d, d, d, 90, 90);
-            p.CloseFigure();
-            return p;
-        }
-
-        void FillRound(Graphics g, Rectangle r, int radius, Color c)
-        {
-            if (r.Width <= 0 || r.Height <= 0) return;
-            using (var p = Round(r, radius))
-            using (var b = new SolidBrush(c))
-                g.FillPath(b, p);
-        }
-
-        void StrokeRound(Graphics g, Rectangle r, int radius, Color c, float w)
-        {
-            if (r.Width <= 0 || r.Height <= 0) return;
-            using (var p = Round(r, radius))
-            using (var pen = new Pen(c, w))
-                g.DrawPath(pen, p);
-        }
-
-        void DrawCard(Graphics g, Rectangle r)
-        {
-            FillRound(g, r, S(16), Color.White);
-            StrokeRound(g, r, S(16), Color.FromArgb(233, 238, 247), Math.Max(1f, dpi));
-        }
-
-        void Txt(Graphics g, string s, Font f, Color c, int x, int y, int w, int h, StringAlignment al)
-        {
-            var sf = new StringFormat();
-            sf.Alignment = al;
-            sf.LineAlignment = StringAlignment.Center;
-            sf.FormatFlags = StringFormatFlags.NoWrap;
-            sf.Trimming = StringTrimming.EllipsisCharacter;
-            using (var b = new SolidBrush(c))
-                g.DrawString(s, f, b, new RectangleF(S(x), S(y), S(w), S(h)), sf);
-            sf.Dispose();
-        }
-
-        void DrawPill(Graphics g, Rectangle r, Color bg, string text, Color fg, Font f)
-        {
-            FillRound(g, r, r.Height / 2, bg);
-            var sf = new StringFormat();
-            sf.Alignment = StringAlignment.Center;
-            sf.LineAlignment = StringAlignment.Center;
-            using (var b = new SolidBrush(fg))
-                g.DrawString(text, f, b, new RectangleF(r.X, r.Y, r.Width, r.Height), sf);
-            sf.Dispose();
-        }
-
-        void DrawToggle(Graphics g, Rectangle r, bool on)
-        {
-            FillRound(g, r, r.Height / 2, on ? Color.FromArgb(77, 107, 254) : Color.FromArgb(215, 222, 236));
-            int pad = r.Height / 7;
-            int d = r.Height - pad * 2;
-            int cx = on ? r.Right - pad - d : r.X + pad;
-            using (var b = new SolidBrush(Color.White))
-                g.FillEllipse(b, cx, r.Y + pad, d, d);
-        }
-
-        void MicGlyph(Graphics g, RectangleF r, Color c)
-        {
-            float w = r.Width, h = r.Height;
-            float bw = w * 0.30f, bh = h * 0.44f;
-            float bx = r.X + (w - bw) / 2f, by = r.Y + h * 0.10f;
-            FillRoundF(g, new RectangleF(bx, by, bw, bh), bw / 2f, c);
-            float thick = Math.Max(1.4f, w * 0.085f);
-            using (var pen = new Pen(c, thick))
-            {
-                pen.StartCap = LineCap.Round; pen.EndCap = LineCap.Round;
-                g.DrawArc(pen, bx - w * 0.11f, by + bh * 0.22f, bw + w * 0.22f, bh * 0.95f, 15, 150);
-                g.DrawLine(pen, r.X + w / 2f, by + bh * 1.10f, r.X + w / 2f, r.Y + h * 0.90f);
-                g.DrawLine(pen, r.X + w * 0.33f, r.Y + h * 0.92f, r.X + w * 0.67f, r.Y + h * 0.92f);
-            }
-        }
-
-        void FillRoundF(Graphics g, RectangleF r, float radius, Color c)
-        {
-            int d = (int)(radius * 2);
-            using (var p = new GraphicsPath())
-            {
-                p.AddArc(r.X, r.Y, d, d, 180, 90);
-                p.AddArc(r.Right - d, r.Y, d, d, 270, 90);
-                p.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90);
-                p.AddArc(r.X, r.Bottom - d, d, d, 90, 90);
-                p.CloseFigure();
-                using (var b = new SolidBrush(c)) g.FillPath(b, p);
-            }
-        }
-
-        void ClockGlyph(Graphics g, RectangleF r, Color c)
-        {
-            float w = r.Width;
-            using (var pen = new Pen(c, Math.Max(1.4f, w * 0.09f)))
-            {
-                pen.StartCap = LineCap.Round; pen.EndCap = LineCap.Round;
-                g.DrawEllipse(pen, r.X + w * 0.10f, r.Y + w * 0.10f, w * 0.80f, w * 0.80f);
-                g.DrawLine(pen, r.X + w * 0.50f, r.Y + w * 0.30f, r.X + w * 0.50f, r.Y + w * 0.53f);
-                g.DrawLine(pen, r.X + w * 0.50f, r.Y + w * 0.53f, r.X + w * 0.68f, r.Y + w * 0.63f);
-            }
-        }
-
-        void HashGlyph(Graphics g, RectangleF r, Color c)
-        {
-            float w = r.Width;
-            using (var pen = new Pen(c, Math.Max(1.4f, w * 0.09f)))
-            {
-                pen.StartCap = LineCap.Round; pen.EndCap = LineCap.Round;
-                g.DrawLine(pen, r.X + w * 0.38f, r.Y + w * 0.14f, r.X + w * 0.28f, r.Y + w * 0.86f);
-                g.DrawLine(pen, r.X + w * 0.68f, r.Y + w * 0.14f, r.X + w * 0.58f, r.Y + w * 0.86f);
-                g.DrawLine(pen, r.X + w * 0.18f, r.Y + w * 0.36f, r.X + w * 0.82f, r.Y + w * 0.36f);
-                g.DrawLine(pen, r.X + w * 0.14f, r.Y + w * 0.64f, r.X + w * 0.78f, r.Y + w * 0.64f);
-            }
-        }
-
-        void SliderGlyph(Graphics g, RectangleF r, Color c)
-        {
-            float w = r.Width, h = r.Height;
-            using (var pen = new Pen(c, Math.Max(1.4f, w * 0.09f)))
-            {
-                pen.StartCap = LineCap.Round; pen.EndCap = LineCap.Round;
-                g.DrawLine(pen, r.X + w * 0.12f, r.Y + h * 0.32f, r.X + w * 0.88f, r.Y + h * 0.32f);
-                g.DrawLine(pen, r.X + w * 0.12f, r.Y + h * 0.68f, r.X + w * 0.88f, r.Y + h * 0.68f);
-            }
-            using (var b = new SolidBrush(Color.White)) { }
-            using (var b = new SolidBrush(c))
-            {
-                g.FillEllipse(b, r.X + w * 0.58f, r.Y + h * 0.32f - w * 0.10f, w * 0.20f, w * 0.20f);
-                g.FillEllipse(b, r.X + w * 0.22f, r.Y + h * 0.68f - w * 0.10f, w * 0.20f, w * 0.20f);
-            }
-        }
-
-        // ---------------------------------------------------------------- 主绘制
-
-        protected override void OnPaint(PaintEventArgs e)
-        {
-            var g = e.Graphics;
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
-            g.PixelOffsetMode = PixelOffsetMode.HighQuality;
-            g.Clear(Color.White);
-
-            // 左导航底
-            g.FillRectangle(new SolidBrush(Color.FromArgb(247, 249, 253)), 0, 0, S(NAV_W), Height);
-            using (var pen = new Pen(Color.FromArgb(236, 241, 249), Math.Max(1f, dpi)))
-                g.DrawLine(pen, S(NAV_W), 0, S(NAV_W), Height);
-            using (var pen = new Pen(Color.FromArgb(236, 241, 249), Math.Max(1f, dpi)))
-                g.DrawLine(pen, 0, S(TITLE_H), S(WB_W), S(TITLE_H));
-
-            DrawTitleBar(g);
-            DrawNav(g);
-
-            if (page == 0) DrawPageVoice(g);
-            else if (page == 1) DrawPageHistory(g);
-            else if (page == 2) DrawPageHotwords(g);
-            else DrawPageSettings(g);
-
-            if (toast != "")
-            {
-                int tw = S(264), th = S(40);
-                var tr = new Rectangle(S(WB_W / 2 - 132), S(WB_H - 84), tw, th);
-                FillRound(g, tr, th / 2, Color.FromArgb(32, 36, 50));
-                DrawCentered(g, toast, fSmall, Color.White, tr);
-            }
-        }
-
-        void DrawTitleBar(Graphics g)
-        {
-            var icon = new Rectangle(S(24), S(18), S(28), S(28));
-            FillRound(g, icon, S(9), Color.FromArgb(77, 107, 254));
-            MicGlyph(g, new RectangleF(S(30), S(22), S(16), S(20)), Color.White);
-
-            Txt(g, "狼语输入法", fH2, Color.FromArgb(26, 30, 44), 62, 14, 200, 24, StringAlignment.Near);
-            Txt(g, "语音输入工作台", fTiny, Color.FromArgb(138, 147, 168), 62, 39, 200, 18, StringAlignment.Near);
-
-            // 窗口按钮
-            bool minHot = hover == H_MIN, closeHot = hover == H_CLOSE;
-            var rMin = new Rectangle(S(WB_W - 92), S(16), S(30), S(30));
-            var rClose = new Rectangle(S(WB_W - 54), S(16), S(30), S(30));
-            if (minHot) FillRound(g, rMin, S(8), Color.FromArgb(240, 243, 250));
-            if (closeHot) FillRound(g, rClose, S(8), Color.FromArgb(255, 231, 233));
-            using (var pen = new Pen(Color.FromArgb(minHot ? 60 : 130, 70, 78), Math.Max(1.4f, 1.6f * dpi)))
-            {
-                pen.StartCap = LineCap.Round; pen.EndCap = LineCap.Round;
-                g.DrawLine(pen, rMin.X + S(10), rMin.Y + S(15), rMin.X + S(20), rMin.Y + S(15));
-            }
-            using (var pen = new Pen(Color.FromArgb(closeHot ? 235 : 130, closeHot ? 64 : 70, closeHot ? 68 : 78), Math.Max(1.4f, 1.6f * dpi)))
-            {
-                pen.StartCap = LineCap.Round; pen.EndCap = LineCap.Round;
-                g.DrawLine(pen, rClose.X + S(11), rClose.Y + S(10), rClose.X + S(19), rClose.Y + S(20));
-                g.DrawLine(pen, rClose.X + S(19), rClose.Y + S(10), rClose.X + S(11), rClose.Y + S(20));
-            }
-        }
-
-        void DrawNav(Graphics g)
-        {
-            string[] titles = new string[] { "语音输入", "识别历史", "热词", "设置" };
-            for (int i = 0; i < 4; i++)
-            {
-                int y = NAV_TOP + i * NAV_STEP;
-                var r = new Rectangle(S(14), S(y), S(NAV_W - 28), S(NAV_H));
-                bool sel = page == i;
-                int hid = H_NAV0 + i;
-                if (sel) FillRound(g, r, S(12), Color.White);
-                else if (hover == hid) FillRound(g, r, S(12), Color.FromArgb(240, 244, 251));
-                if (sel) FillRound(g, new Rectangle(S(14), S(y + 13), S(3), S(20)), S(2), Color.FromArgb(77, 107, 254));
-
-                var ico = new RectangleF(S(38), S(y + 14), S(18), S(18));
-                Color ic = sel ? Color.FromArgb(77, 107, 254) : Color.FromArgb(140, 149, 170);
-                if (i == 0) MicGlyph(g, new RectangleF(S(39), S(y + 12), S(15), S(21)), ic);
-                else if (i == 1) ClockGlyph(g, ico, ic);
-                else if (i == 2) HashGlyph(g, ico, ic);
-                else SliderGlyph(g, ico, ic);
-
-                Txt(g, titles[i], fNav, sel ? Color.FromArgb(30, 36, 54) : Color.FromArgb(92, 101, 122),
-                    72, y + 2, 120, NAV_H - 4, StringAlignment.Near);
-            }
-
-            // 底部版本信息
-            Txt(g, "v1.0 · 讯飞听写 V2.0", fTiny, Color.FromArgb(165, 173, 190), 24, WB_H - 44, 180, 20, StringAlignment.Near);
-        }
-
-        // ---------------------------------------------------------------- 页 0 语音
-
-        void DrawPageVoice(Graphics g)
-        {
-            DrawHeader(g, "语音输入", "按住快捷键说话，松开自动识别并上屏");
-
-            var cardA = new Rectangle(S(NAV_W + GAP), S(176), S(WB_W - NAV_W - GAP * 2), S(206));
-            DrawCard(g, cardA);
-
-            bool rec = app.IsRecording;
-            bool busy = app.IsStopping;
-            Color dot = busy ? Color.FromArgb(255, 159, 67) : (rec ? Color.FromArgb(255, 91, 106) : Color.FromArgb(77, 107, 254));
-            var badge = new Rectangle(cardA.X + S(28), cardA.Y + S(32), S(56), S(56));
-            FillRound(g, badge, S(18), Color.FromArgb(24, dot));
-            MicGlyph(g, new RectangleF(badge.X + S(18), badge.Y + S(12), S(20), S(28)), dot);
-
-            string title = busy ? "正在识别…" : (rec ? "正在听…" : "待命中");
-            Txt(g, title, fH2, Color.FromArgb(28, 33, 48), (NAV_W + GAP) + 100, 194, 420, 30, StringAlignment.Near);
-            string sub = rec ? "说完松开快捷键，或点下面的按钮结束" : (busy ? "很快就出结果" : "在任意输入框里按住快捷键就能说话");
-            Txt(g, sub, fSmall, Color.FromArgb(130, 139, 160), (NAV_W + GAP) + 100, 228, 460, 24, StringAlignment.Near);
-
-            // 波形 / 静止线
-            int wx = (NAV_W + GAP) + 100, wy = 272, ww = 330, wh = 44;
-            if (rec)
-            {
-                int rms = app.CurrentRms;
-                double norm = Math.Min(1.0, rms / 1500.0);
-                if (norm < 0.22) norm = 0.22;
-                int bars = 34;
-                for (int i = 0; i < bars; i++)
-                {
-                    double wv = 0.16 + 0.84 * Math.Abs(Math.Sin(Environment.TickCount * 0.004 + i * 0.42));
-                    int hh = (int)(S(4) + S(wh - 8) * norm * wv);
-                    if (hh > S(wh)) hh = S(wh);
-                    int top = S(wy) + (S(wh) - hh) / 2;
-                    var br = new Rectangle(S(wx) + i * S(9), top, S(4), hh);
-                    FillRound(g, br, S(2), Color.FromArgb(120 + (i * 7) % 120, 109, 138, 255));
-                }
-            }
-            else
-            {
-                using (var pen = new Pen(Color.FromArgb(232, 237, 246), Math.Max(1f, dpi)))
-                    g.DrawLine(pen, S(wx), S(wy + wh / 2), S(wx + ww), S(wy + wh / 2));
-            }
-
-            // 快捷键 pill
-            var hkPill = new Rectangle(cardA.Right - S(292), cardA.Y + S(28), S(260), S(44));
-            FillRound(g, hkPill, S(12), Color.FromArgb(240, 244, 255));
-            DrawKeyCaps(g, hkPill, app.HotkeyText);
-
-            // 按住说话按钮
-            var btn = new Rectangle(cardA.X + S(100), cardA.Y + S(124), S(160), S(44));
-            Color btnBg = rec ? Color.FromArgb(255, 91, 106) : Color.FromArgb(77, 107, 254);
-            FillRound(g, btn, S(14), hover == H_SPEAK && !rec ? Color.FromArgb(58, 88, 240) : btnBg);
-            DrawCentered(g, rec ? "松开结束" : "按住说话", fBody, Color.White, btn);
-
-            // 提示
-            Txt(g, "识别完成后会自动输入到刚才的输入框里；也可以改成只复制到剪贴板。",
-                fTiny, Color.FromArgb(150, 158, 176), (NAV_W + GAP) + 100, 352, 520, 22, StringAlignment.Near);
-
-            // 两张小卡
-            int halfW = (WB_W - NAV_W - GAP * 2 - 18) / 2;
-            var c1 = new Rectangle(S(NAV_W + GAP), S(404), S(halfW), S(140));
-            var c2 = new Rectangle(S(NAV_W + GAP + halfW + 18), S(404), S(halfW), S(140));
-            DrawCard(g, c1); DrawCard(g, c2);
-
-            Txt(g, "识别结果去向", fBody, Color.FromArgb(44, 50, 68), P(c1.X) + 24, 418, 200, 24, StringAlignment.Near);
-            var segIn = new Rectangle(c1.X + S(24), c1.Y + S(56), S(126), S(40));
-            var segCl = new Rectangle(c1.X + S(158), c1.Y + S(56), S(126), S(40));
-            bool isInput = app.Cfg.OutputMode == "input";
-            FillRound(g, segIn, S(10), isInput ? Color.FromArgb(77, 107, 254) : Color.FromArgb(243, 246, 252));
-            FillRound(g, segCl, S(10), !isInput ? Color.FromArgb(77, 107, 254) : Color.FromArgb(243, 246, 252));
-            DrawCentered(g, "直接上屏", fSmall, isInput ? Color.White : Color.FromArgb(104, 113, 134), segIn);
-            DrawCentered(g, "只复制", fSmall, !isInput ? Color.White : Color.FromArgb(104, 113, 134), segCl);
-            Txt(g, isInput ? "说完直接打进输入框" : "说完只放到剪贴板", fTiny, Color.FromArgb(152, 160, 178),
-                P(c1.X) + 24, 504, 300, 20, StringAlignment.Near);
-
-            Txt(g, "今日识别", fBody, Color.FromArgb(44, 50, 68), P(c2.X) + 24, 418, 200, 24, StringAlignment.Near);
-            Txt(g, today + " 次", fNum, Color.FromArgb(77, 107, 254), P(c2.X) + 24, 448, 200, 48, StringAlignment.Near);
-            Txt(g, "记录在 识别历史 里，点一下就能复制", fTiny, Color.FromArgb(152, 160, 178),
-                P(c2.X) + 24, 506, 340, 20, StringAlignment.Near);
-
-            Txt(g, "小提示：关掉这个窗口不会退出程序，语音输入还在托盘里跑着。",
-                fTiny, Color.FromArgb(165, 173, 190), NAV_W + GAP, 574, 620, 22, StringAlignment.Near);
-            string mode = app.Cfg.OutputMode == "input" ? "直接上屏" : "只复制到剪贴板";
-            Txt(g, "引擎 讯飞语音听写 V2.0 · 输出 " + mode + " · 热词 " + app.Cfg.Hotwords.Count + " 个 · 快捷键 " + app.HotkeyText,
-                fTiny, Color.FromArgb(178, 186, 202), NAV_W + GAP, 604, 700, 22, StringAlignment.Near);
-        }
-
-        void DrawHeader(Graphics g, string title, string sub)
-        {
-            Txt(g, title, fH1, Color.FromArgb(24, 28, 44), NAV_W + GAP, 96, 520, 40, StringAlignment.Near);
-            Txt(g, sub, fSmall, Color.FromArgb(126, 136, 158), NAV_W + GAP, 140, 620, 24, StringAlignment.Near);
-        }
-
-        void DrawCentered(Graphics g, string s, Font f, Color c, Rectangle r)
-        {
-            var sf = new StringFormat();
-            sf.Alignment = StringAlignment.Center;
-            sf.LineAlignment = StringAlignment.Center;
-            sf.FormatFlags = StringFormatFlags.NoWrap;
-            using (var b = new SolidBrush(c))
-                g.DrawString(s, f, b, new RectangleF(r.X, r.Y, r.Width, r.Height), sf);
-            sf.Dispose();
-        }
-
-        void DrawKeyCaps(Graphics g, Rectangle pill, string text)
-        {
-            var parts = (text ?? "").Split(new char[] { '+' }, StringSplitOptions.RemoveEmptyEntries);
-            int n = parts.Length;
-            if (n == 0) { DrawCentered(g, "未设置", fSmall, Color.FromArgb(120, 130, 152), pill); return; }
-            int capH = S(28);
-            int gap = S(6);
-            int padX = S(12);
-            var font = fTiny;
-            int total = 0;
-            var widths = new int[n];
-            for (int i = 0; i < n; i++)
-            {
-                var sz = g.MeasureString(parts[i], font);
-                widths[i] = Math.Max(S(26), (int)sz.Width + padX * 2);
-                total += widths[i] + (i > 0 ? gap : 0);
-            }
-            int x = pill.X + (pill.Width - total) / 2;
-            for (int i = 0; i < n; i++)
-            {
-                var cap = new Rectangle(x, pill.Y + (pill.Height - capH) / 2, widths[i], capH);
-                FillRound(g, cap, S(7), Color.White);
-                StrokeRound(g, cap, S(7), Color.FromArgb(214, 223, 245), Math.Max(1f, dpi));
-                DrawCentered(g, parts[i], font, Color.FromArgb(60, 74, 110), cap);
-                x += widths[i] + gap;
-            }
-        }
-
-        // ---------------------------------------------------------------- 页 1 历史
-
-        void DrawPageHistory(Graphics g)
-        {
-            DrawHeader(g, "识别历史", "最近 60 条识别结果，点一行就复制到剪贴板");
-
-            var card = new Rectangle(S(NAV_W + GAP), S(176), S(WB_W - NAV_W - GAP * 2), S(424));
-            DrawCard(g, card);
-
-            if (history.Count == 0)
-            {
-                Txt(g, "还没有记录。按住快捷键说一句话试试。", fBody, Color.FromArgb(150, 158, 176),
-                    P(card.X) + 28, 340, 560, 30, StringAlignment.Near);
-            }
-
-            int rowH = 58;
-            int visible = 6;
-            int maxOffset = Math.Max(0, history.Count - visible);
-            if (listOffset > maxOffset) listOffset = maxOffset;
-            for (int i = 0; i < visible; i++)
-            {
-                int idx = i + listOffset;
-                if (idx >= history.Count) break;
-                var it = history[idx];
-                var row = new Rectangle(card.X, card.Y + S(12) + i * S(rowH), card.Width, S(rowH));
-                if (hover == H_COPY_BASE + i) FillRound(g, new Rectangle(row.X + S(12), row.Y, row.Width - S(24), S(rowH - 4)), S(10), Color.FromArgb(246, 249, 255));
-                Txt(g, it.Time.ToString("MM-dd HH:mm"), fTiny, Color.FromArgb(150, 158, 176),
-                    P(row.X) + 28, P(row.Y) + 6, 110, 20, StringAlignment.Near);
-                Txt(g, it.Text, fBody, Color.FromArgb(38, 44, 60),
-                    P(row.X) + 28, P(row.Y) + 24, P(card.Width) - 140, 28, StringAlignment.Near);
-                if (hover == H_COPY_BASE + i)
-                {
-                    var cb = new Rectangle(row.Right - S(96), row.Y + S(14), S(72), S(30));
-                    FillRound(g, cb, S(8), Color.FromArgb(240, 244, 255));
-                    DrawCentered(g, "复制", fTiny, Color.FromArgb(77, 107, 254), cb);
-                }
-                else
-                {
-                    using (var pen = new Pen(Color.FromArgb(240, 243, 249), Math.Max(1f, dpi)))
-                        g.DrawLine(pen, row.X + S(24), row.Bottom - S(2), row.Right - S(24), row.Bottom - S(2));
-                }
-            }
-
-            if (history.Count > visible)
-            {
-                Txt(g, "滚轮翻页 · " + (listOffset + 1) + "-" + Math.Min(history.Count, listOffset + visible) + " / " + history.Count,
-                    fTiny, Color.FromArgb(160, 168, 184), NAV_W + GAP + 4, 606, 320, 18, StringAlignment.Near);
-            }
-
-            var clear = new Rectangle(S(NAV_W + GAP), S(620), S(96), S(34));
-            FillRound(g, clear, S(10), hover == H_CLEAR_HIS ? Color.FromArgb(255, 236, 238) : Color.FromArgb(246, 243, 244));
-            DrawCentered(g, "清空", fTiny, Color.FromArgb(226, 88, 98), clear);
-        }
-
-        // ---------------------------------------------------------------- 页 2 热词
-
-        void DrawPageHotwords(Graphics g)
-        {
-            DrawHeader(g, "热词", "把常说的词加进来，识别会明显更准");
-
-            var box = new Rectangle(S(NAV_W + GAP), S(176), S(WB_W - NAV_W - GAP * 2), S(300));
-            DrawCard(g, box);
-            Txt(g, "每行一个词，或用空格分隔；改完点保存立刻生效",
-                fTiny, Color.FromArgb(140, 149, 168), P(box.X) + 22, 188, 520, 22, StringAlignment.Near);
-            StrokeRound(g, new Rectangle(box.X + S(20), box.Y + S(52), box.Width - S(40), S(222)), S(12), Color.FromArgb(228, 234, 245), Math.Max(1f, dpi));
-
-            var save = new Rectangle(S(NAV_W + GAP), S(492), S(112), S(42));
-            FillRound(g, save, S(12), hover == H_SAVE_HOT ? Color.FromArgb(58, 88, 240) : Color.FromArgb(77, 107, 254));
-            DrawCentered(g, "保存热词", fSmall, Color.White, save);
-
-            var reset = new Rectangle(S(NAV_W + GAP + 124), S(492), S(112), S(42));
-            FillRound(g, reset, S(12), Color.FromArgb(243, 246, 252));
-            DrawCentered(g, "恢复默认", fSmall, Color.FromArgb(96, 105, 126), reset);
-
-            Txt(g, "常用词点一下就加进去：", fTiny, Color.FromArgb(140, 149, 168), NAV_W + GAP, 552, 260, 20, StringAlignment.Near);
-            int x = NAV_W + GAP, y = 588;
-            for (int i = 0; i < ChipWords.Length; i++)
-            {
-                var font = fTiny;
-                int w = (int)(g.MeasureString(ChipWords[i], font).Width / dpi) + 22;
-                if (x + w > WB_W - GAP) { x = NAV_W + GAP; y += 40; }
-                var chip = new Rectangle(S(x), S(y), S(w), S(28));
-                bool hot = hover == H_CHIP_BASE + i;
-                FillRound(g, chip, S(14), hot ? Color.FromArgb(232, 238, 255) : Color.FromArgb(246, 248, 252));
-                DrawCentered(g, ChipWords[i], font, hot ? Color.FromArgb(77, 107, 254) : Color.FromArgb(96, 105, 126), chip);
-                x += w + S(8);
-                if (y > 636) break;
-            }
-        }
-
-        // ---------------------------------------------------------------- 页 3 设置
-
-        void DrawPageSettings(Graphics g)
-        {
-            DrawHeader(g, "设置", "快捷键、开机自启和配置都在这里");
-
-            int w = WB_W - NAV_W - GAP * 2;
-
-            // 行 1：说话快捷键
-            int y = 176;
-            var r1 = new Rectangle(S(NAV_W + GAP), S(y), S(w), S(76));
-            DrawCard(g, r1);
-            Txt(g, "说话快捷键", fBody, Color.FromArgb(40, 46, 62), NAV_W + GAP + 24, y + 14, 200, 24, StringAlignment.Near);
-            Txt(g, "按住它说话，松开结束；也可以换成 F8、Ctrl+Shift+V 等", fTiny,
-                Color.FromArgb(146, 155, 174), NAV_W + GAP + 24, y + 42, 460, 20, StringAlignment.Near);
-            var hkBtn = new Rectangle(r1.Right - S(196), r1.Y + S(18), S(172), S(40));
-            FillRound(g, hkBtn, S(10), recordingHotkey ? Color.FromArgb(236, 242, 255) : Color.FromArgb(248, 250, 253));
-            StrokeRound(g, hkBtn, S(10), recordingHotkey ? Color.FromArgb(77, 107, 254) : Color.FromArgb(224, 231, 244), Math.Max(1f, dpi));
-            string hkTxt = recordingHotkey ? "按下新组合…（Esc 取消）" : app.HotkeyText;
-            DrawCentered(g, hkTxt, fSmall, recordingHotkey ? Color.FromArgb(77, 107, 254) : Color.FromArgb(62, 72, 96), hkBtn);
-
-            // 行 2：开机自启
-            y = 264;
-            var r2 = new Rectangle(S(NAV_W + GAP), S(y), S(w), S(76));
-            DrawCard(g, r2);
-            Txt(g, "开机自动启动", fBody, Color.FromArgb(40, 46, 62), NAV_W + GAP + 24, y + 14, 300, 24, StringAlignment.Near);
-            Txt(g, "开机后自动驻留托盘，直接按快捷键就能说话", fTiny,
-                Color.FromArgb(146, 155, 174), NAV_W + GAP + 24, y + 42, 460, 20, StringAlignment.Near);
-            DrawToggle(g, new Rectangle(r2.Right - S(88), r2.Y + S(23), S(56), S(30)), app.AutoStartOn);
-
-            // 行 3：输出去向
-            y = 352;
-            var r3 = new Rectangle(S(NAV_W + GAP), S(y), S(w), S(76));
-            DrawCard(g, r3);
-            Txt(g, "识别结果去向", fBody, Color.FromArgb(40, 46, 62), NAV_W + GAP + 24, y + 14, 300, 24, StringAlignment.Near);
-            Txt(g, "直接上屏 = 打完字就出现在输入框；只复制 = 放到剪贴板自己粘贴", fTiny,
-                Color.FromArgb(146, 155, 174), NAV_W + GAP + 24, y + 42, 500, 20, StringAlignment.Near);
-            bool isInput = app.Cfg.OutputMode == "input";
-            var segIn = new Rectangle(r3.Right - S(268), r3.Y + S(18), S(124), S(40));
-            var segCl = new Rectangle(r3.Right - S(136), r3.Y + S(18), S(124), S(40));
-            FillRound(g, segIn, S(10), isInput ? Color.FromArgb(77, 107, 254) : Color.FromArgb(243, 246, 252));
-            FillRound(g, segCl, S(10), !isInput ? Color.FromArgb(77, 107, 254) : Color.FromArgb(243, 246, 252));
-            DrawCentered(g, "直接上屏", fSmall, isInput ? Color.White : Color.FromArgb(104, 113, 134), segIn);
-            DrawCentered(g, "只复制", fSmall, !isInput ? Color.White : Color.FromArgb(104, 113, 134), segCl);
-
-            // 行 4：工具
-            y = 440;
-            var r4 = new Rectangle(S(NAV_W + GAP), S(y), S(w), S(76));
-            DrawCard(g, r4);
-            Txt(g, "打开配置文件夹", fSmall, Color.FromArgb(77, 107, 254), NAV_W + GAP + 24, y + 26, 160, 24, StringAlignment.Near);
-            Txt(g, "查看运行日志", fSmall, Color.FromArgb(77, 107, 254), NAV_W + GAP + 188, y + 26, 140, 24, StringAlignment.Near);
-            Txt(g, "使用说明", fSmall, Color.FromArgb(77, 107, 254), NAV_W + GAP + 332, y + 26, 140, 24, StringAlignment.Near);
-            var quit = new Rectangle(r4.Right - S(140), r4.Y + S(20), S(116), S(36));
-            FillRound(g, quit, S(10), hover == H_QUIT ? Color.FromArgb(255, 236, 238) : Color.FromArgb(248, 249, 252));
-            DrawCentered(g, "退出程序", fTiny, Color.FromArgb(214, 92, 102), quit);
-
-            // 行 5：关于
-            y = 528;
-            var r5 = new Rectangle(S(NAV_W + GAP), S(y), S(w), S(96));
-            DrawCard(g, r5);
-            Txt(g, "关于", fBody, Color.FromArgb(40, 46, 62), NAV_W + GAP + 24, y + 12, 200, 24, StringAlignment.Near);
-            Txt(g, "狼语输入法 · 引擎：讯飞 语音听写大模型（中英）V2.0 · 约 0.0014 元/次", fTiny,
-                Color.FromArgb(146, 155, 174), NAV_W + GAP + 24, y + 38, 700, 20, StringAlignment.Near);
-            Txt(g, "录音只在本机，音频直接发往讯飞做转写，不经过任何第三方服务器。", fTiny,
-                Color.FromArgb(146, 155, 174), NAV_W + GAP + 24, y + 62, 700, 20, StringAlignment.Near);
-        }
-
-        // ---------------------------------------------------------------- 交互
-
-        Rectangle RectMin() { return new Rectangle(S(WB_W - 92), S(16), S(30), S(30)); }
-        Rectangle RectClose() { return new Rectangle(S(WB_W - 54), S(16), S(30), S(30)); }
-        Rectangle RectNav(int i) { return new Rectangle(S(14), S(NAV_TOP + i * NAV_STEP), S(NAV_W - 28), S(NAV_H)); }
-
-        int HitTest(Point p)
-        {
-            if (RectMin().Contains(p)) return H_MIN;
-            if (RectClose().Contains(p)) return H_CLOSE;
-            for (int i = 0; i < 4; i++) if (RectNav(i).Contains(p)) return H_NAV0 + i;
-
-            if (page == 0)
-            {
-                var cardA = new Rectangle(S(NAV_W + GAP), S(176), S(WB_W - NAV_W - GAP * 2), S(206));
-                var btn = new Rectangle(cardA.X + S(100), cardA.Y + S(124), S(160), S(44));
-                if (btn.Contains(p)) return H_SPEAK;
-                int halfW = (WB_W - NAV_W - GAP * 2 - 18) / 2;
-                var c1 = new Rectangle(S(NAV_W + GAP), S(404), S(halfW), S(140));
-                var segIn = new Rectangle(c1.X + S(24), c1.Y + S(56), S(126), S(40));
-                var segCl = new Rectangle(c1.X + S(158), c1.Y + S(56), S(126), S(40));
-                if (segIn.Contains(p)) return H_MODE_INPUT;
-                if (segCl.Contains(p)) return H_MODE_CLIP;
-            }
-            else if (page == 1)
-            {
-                var card = new Rectangle(S(NAV_W + GAP), S(176), S(WB_W - NAV_W - GAP * 2), S(424));
-                for (int i = 0; i < 6; i++)
-                {
-                    var row = new Rectangle(card.X, card.Y + S(12) + i * S(58), card.Width, S(58));
-                    if (row.Contains(p) && i + listOffset < history.Count) return H_COPY_BASE + i;
-                }
-                var clear = new Rectangle(S(NAV_W + GAP), S(620), S(96), S(34));
-                if (clear.Contains(p)) return H_CLEAR_HIS;
-            }
-            else if (page == 2)
-            {
-                var save = new Rectangle(S(NAV_W + GAP), S(492), S(112), S(42));
-                var reset = new Rectangle(S(NAV_W + GAP + 124), S(492), S(112), S(42));
-                if (save.Contains(p)) return H_SAVE_HOT;
-                if (reset.Contains(p)) return H_RESET_HOT;
-                var chips = ChipRects();
-                for (int i = 0; i < chips.Count; i++) if (chips[i].Contains(p)) return H_CHIP_BASE + i;
-            }
-            else
-            {
-                var r1 = new Rectangle(S(NAV_W + GAP), S(176), S(WB_W - NAV_W - GAP * 2), S(76));
-                var hkBtn = new Rectangle(r1.Right - S(196), r1.Y + S(18), S(172), S(40));
-                if (hkBtn.Contains(p)) return H_HKCHANGE;
-                var r2 = new Rectangle(S(NAV_W + GAP), S(264), S(WB_W - NAV_W - GAP * 2), S(76));
-                var tg = new Rectangle(r2.Right - S(88), r2.Y + S(23), S(56), S(30));
-                if (tg.Contains(p)) return H_AUTOSTART;
-                var r3 = new Rectangle(S(NAV_W + GAP), S(352), S(WB_W - NAV_W - GAP * 2), S(76));
-                var segIn = new Rectangle(r3.Right - S(268), r3.Y + S(18), S(124), S(40));
-                var segCl = new Rectangle(r3.Right - S(136), r3.Y + S(18), S(124), S(40));
-                if (segIn.Contains(p)) return H_MODE_INPUT;
-                if (segCl.Contains(p)) return H_MODE_CLIP;
-                var r4 = new Rectangle(S(NAV_W + GAP), S(440), S(WB_W - NAV_W - GAP * 2), S(76));
-                var openDir = new Rectangle(r4.X + S(16), r4.Y + S(18), S(160), S(40));
-                var openLog = new Rectangle(r4.X + S(180), r4.Y + S(18), S(148), S(40));
-                var openDoc = new Rectangle(r4.X + S(324), r4.Y + S(18), S(120), S(40));
-                if (openDoc.Contains(p)) return H_README;
-                var quit = new Rectangle(r4.Right - S(140), r4.Y + S(20), S(116), S(36));
-                if (openDir.Contains(p)) return H_OPEN_DIR;
-                if (openLog.Contains(p)) return H_OPEN_LOG;
-                if (quit.Contains(p)) return H_QUIT;
-            }
-            return H_NONE;
-        }
-
-        List<Rectangle> ChipRects()
-        {
-            var list = new List<Rectangle>();
-            using (var g = CreateGraphics())
-            {
-                int x = NAV_W + GAP, y = 588;
-                for (int i = 0; i < ChipWords.Length; i++)
-                {
-                    int w = (int)(g.MeasureString(ChipWords[i], fTiny).Width / dpi) + 22;
-                    if (x + w > WB_W - GAP) { x = NAV_W + GAP; y += 40; }
-                    list.Add(new Rectangle(S(x), S(y), S(w), S(28)));
-                    x += w + S(8);
-                }
-            }
-            return list;
-        }
-
-        protected override void OnMouseMove(MouseEventArgs e)
-        {
-            base.OnMouseMove(e);
-            int h = HitTest(e.Location);
-            if (hover != h)
-            {
-                bool wasChipRow = (hover >= H_COPY_BASE && hover < H_CHIP_BASE) || (hover >= H_CHIP_BASE);
-                hover = h;
-                if (wasChipRow || h >= H_COPY_BASE) Invalidate();
-                else Invalidate();
-            }
-            Cursor = h == H_NONE ? Cursors.Default : Cursors.Hand;
-            if (e.Y < S(TITLE_H) && h == H_NONE) Cursor = Cursors.SizeAll;
-        }
-
-        protected override void OnMouseLeave(EventArgs e)
-        {
-            base.OnMouseLeave(e);
-            if (hover != H_NONE) { hover = H_NONE; Invalidate(); }
-        }
-
-        protected override void OnMouseDown(MouseEventArgs e)
-        {
-            base.OnMouseDown(e);
-            if (e.Button != MouseButtons.Left) return;
-            if (e.Y < S(TITLE_H) && HitTest(e.Location) == H_NONE)
-            {
-                ReleaseCapture();
-                SendMessage(Handle, 0xA1, (IntPtr)0x2, IntPtr.Zero);
-                return;
-            }
-            int h = HitTest(e.Location);
-            if (h == H_SPEAK) { pressSpeak = true; app.StartRecordFromWorkbench(); Invalidate(); }
-        }
-
-        protected override void OnMouseUp(MouseEventArgs e)
-        {
-            base.OnMouseUp(e);
-            if (e.Button != MouseButtons.Left) return;
-            if (pressSpeak)
-            {
-                pressSpeak = false;
-                app.StopRecord();
-                Invalidate();
-            }
-        }
-
-        protected override void OnMouseClick(MouseEventArgs e)
-        {
-            base.OnMouseClick(e);
-            if (e.Button != MouseButtons.Left) return;
-            if (pressSpeak) return;
-            int h = HitTest(e.Location);
-            if (h == H_NONE) return;
-
-            if (h == H_MIN) { WindowState = FormWindowState.Minimized; return; }
-            if (h == H_CLOSE) { Hide(); app.NotifyWorkbenchHidden(); return; }
-            if (h >= H_NAV0 && h <= H_NAV3)
-            {
-                page = h - H_NAV0;
-                hotBox.Visible = page == 2;
-                if (page == 2) { hotBox.Text = string.Join("  ", app.Cfg.Hotwords.ToArray()); hotBox.Focus(); hotBox.SelectionStart = hotBox.TextLength; hotBox.SelectionLength = 0; }
-                Invalidate();
-                return;
-            }
-            if (h == H_MODE_INPUT || h == H_MODE_CLIP)
-            {
-                app.SetOutputMode(h == H_MODE_INPUT ? "input" : "clipboard");
-                Invalidate();
-                return;
-            }
-            if (h == H_SAVE_HOT) { SaveHotwords(); return; }
-            if (h == H_RESET_HOT) { hotBox.Text = string.Join(" ", Config.DefaultHotwords()); ShowToast("已恢复默认，记得点保存"); return; }
-            if (h == H_CLEAR_HIS) { History.Clear(); listOffset = 0; ShowToast("历史已清空"); return; }
-            if (h == H_HKCHANGE)
-            {
-                recordingHotkey = true;
-                hotkeyDraft = "";
-                Focus();
-                Invalidate();
-                return;
-            }
-            if (h == H_AUTOSTART) { app.ToggleAutoStart(); Invalidate(); return; }
-            if (h == H_OPEN_DIR) { app.OpenConfigFolder(); return; }
-            if (h == H_OPEN_LOG) { app.OpenLog(); return; }
-            if (h == H_README) { app.OpenReadme(); return; }
-            if (h == H_QUIT) { app.QuitApp(); return; }
-            if (h >= H_CHIP_BASE)
-            {
-                int idx = h - H_CHIP_BASE;
-                if (idx >= 0 && idx < ChipWords.Length)
-                {
-                    var cur = hotBox.Text;
-                    if (cur.IndexOf(ChipWords[idx]) < 0)
-                    {
-                        hotBox.Text = cur.Length == 0 ? ChipWords[idx] : cur.Trim() + "  " + ChipWords[idx];
-                    }
-                    Invalidate();
-                }
-                return;
-            }
-            if (h >= H_COPY_BASE && h < H_CHIP_BASE)
-            {
-                int idx = (h - H_COPY_BASE) + listOffset;
-                if (idx < history.Count)
-                {
-                    Output.ToClipboard(history[idx].Text);
-                    ShowToast("已复制到剪贴板");
-                }
-                return;
-            }
-        }
-
-        void SaveHotwords()
-        {
-            var words = hotBox.Text.Split(new char[] { ' ', ',', '，', ';', '\r', '\n', '\t' }, StringSplitOptions.RemoveEmptyEntries);
-            app.Cfg.Hotwords.Clear();
-            foreach (var w in words) app.Cfg.Hotwords.Add(w);
-            app.Cfg.Save();
-            app.NotifyHotwordsChanged();
-            ShowToast("热词已保存（" + app.Cfg.Hotwords.Count + " 个）");
-        }
-
-        protected override void OnMouseWheel(MouseEventArgs e)
-        {
-            base.OnMouseWheel(e);
-            if (page == 1)
-            {
-                listOffset -= e.Delta > 0 ? 1 : -1;
-                int maxOffset = Math.Max(0, history.Count - 6);
-                if (listOffset < 0) listOffset = 0;
-                if (listOffset > maxOffset) listOffset = maxOffset;
-                Invalidate();
-            }
-        }
-
-        protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
-        {
-            if (recordingHotkey)
-            {
-                var k = keyData & Keys.KeyCode;
-                if (k == Keys.Escape) { recordingHotkey = false; hotkeyDraft = ""; Invalidate(); return true; }
-                if (k == Keys.LControlKey || k == Keys.RControlKey || k == Keys.LMenu || k == Keys.RMenu ||
-                    k == Keys.LShiftKey || k == Keys.RShiftKey || k == Keys.LWin || k == Keys.RWin ||
-                    k == Keys.Control || k == Keys.Alt || k == Keys.Shift)
-                    return true;
-                var sb = new StringBuilder();
-                if ((keyData & Keys.Control) == Keys.Control) sb.Append("Ctrl+");
-                if ((keyData & Keys.Alt) == Keys.Alt) sb.Append("Alt+");
-                if ((keyData & Keys.Shift) == Keys.Shift) sb.Append("Shift+");
-                string name = k.ToString();
-                if (k >= Keys.D0 && k <= Keys.D9) name = ((char)('0' + (k - Keys.D0))).ToString();
-                else if (k >= Keys.NumPad0 && k <= Keys.NumPad9) name = ((char)('0' + (k - Keys.NumPad0))).ToString();
-                else if (name.Length > 1 && name.StartsWith("Oem")) return true;
-                sb.Append(name);
-                string spec = sb.ToString();
-                if (spec.EndsWith("+")) return true;
-                if (app.ApplyHotkeySpec(spec))
-                {
-                    ShowToast("快捷键已改为 " + spec);
-                }
-                else ShowToast("这个组合被系统占用了，换一个");
-                recordingHotkey = false;
-                hotkeyDraft = "";
-                Invalidate();
-                return true;
-            }
-            return base.ProcessCmdKey(ref msg, keyData);
-        }
-
-        protected override void OnKeyDown(KeyEventArgs e)
-        {
-            base.OnKeyDown(e);
-            if (recordingHotkey && hotkeyDraft == "")
-                hotkeyDraft = e.KeyCode.ToString();
-        }
-    }
 
     class MessageWindow : NativeWindow
     {

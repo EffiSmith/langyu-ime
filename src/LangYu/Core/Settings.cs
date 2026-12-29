@@ -22,6 +22,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Security.Cryptography;
 using System.Text;
 
 namespace LangYu
@@ -67,14 +68,76 @@ namespace LangYu
             if (!Directory.Exists(Dir)) Directory.CreateDirectory(Dir);
         }
 
+        static readonly object logGate = new object();
+
+        // 日志按大小轮转：超过 1MB 就挪成 asr.log.1（只留一份旧的），
+        // 常驻程序跑几周也不会把日志堆到几百兆。
+        const long LogMaxBytes = 1024 * 1024;
+
         public static void Log(string msg)
         {
             try
             {
-                Ensure();
-                File.AppendAllText(LogFile, DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss ") + msg + "\r\n", Encoding.UTF8);
+                lock (logGate)
+                {
+                    Ensure();
+                    var fi = new FileInfo(LogFile);
+                    if (fi.Exists && fi.Length > LogMaxBytes)
+                    {
+                        string old = LogFile + ".1";
+                        try { if (File.Exists(old)) File.Delete(old); } catch { }
+                        try { File.Move(LogFile, old); } catch { }
+                    }
+                    File.AppendAllText(LogFile, DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss ") + msg + "\r\n", Encoding.UTF8);
+                }
             }
             catch { }
+        }
+    }
+
+    // ===== 密钥保护：用 Windows DPAPI（按当前用户）加密后再落盘 =====
+    // 落盘格式 enc:v1:<base64>；读到不带前缀的值就当旧版明文，下次保存自动改写。
+    static class Secrets
+    {
+        const string Prefix = "enc:v1:";
+
+        // DPAPI 不可用时置 false，退化为不加密，至少不丢用户已填的密钥
+        public static bool Available = true;
+
+        public static string Protect(string plain)
+        {
+            if (string.IsNullOrEmpty(plain)) return "";
+            try
+            {
+                byte[] raw = Encoding.UTF8.GetBytes(plain);
+                byte[] enc = ProtectedData.Protect(raw, null, DataProtectionScope.CurrentUser);
+                return Prefix + Convert.ToBase64String(enc);
+            }
+            catch { Available = false; return plain; }
+        }
+
+        public static string Unprotect(string stored)
+        {
+            if (string.IsNullOrEmpty(stored)) return "";
+            if (!stored.StartsWith(Prefix, StringComparison.Ordinal)) return stored;   // 旧版明文
+            try
+            {
+                byte[] enc = Convert.FromBase64String(stored.Substring(Prefix.Length));
+                byte[] raw = ProtectedData.Unprotect(enc, null, DataProtectionScope.CurrentUser);
+                return Encoding.UTF8.GetString(raw);
+            }
+            catch
+            {
+                // 换用户 / 换机器就解不开：回退空值让用户重填，不崩
+                Available = false;
+                Paths.Log("密钥解密失败，需要重新填写");
+                return "";
+            }
+        }
+
+        public static bool IsPlain(string stored)
+        {
+            return !string.IsNullOrEmpty(stored) && !stored.StartsWith(Prefix, StringComparison.Ordinal);
         }
     }
 
@@ -87,7 +150,8 @@ namespace LangYu
         public string Path = "/v1";
         // provider：xfyun = 讯飞语音听写（流式）；openai = 任何兼容 OpenAI /audio/transcriptions 的服务
         public string Provider = "xfyun";
-        public string OpenAiBase = "https://api.openai.com/v1";
+        public const string DefaultBase = "https://api.openai.com/v1";
+        public string OpenAiBase = DefaultBase;
         public string OpenAiModel = "gpt-4o-transcribe";
         public string OpenAiKey = "";
         public string OutputMode = "input";   // input | clipboard
@@ -105,6 +169,19 @@ namespace LangYu
         public static string[] DefaultHotwords()
         {
             return new string[0];
+        }
+
+        // 接口地址只允许 https；http 只放行本机回环（本地自建 ASR 不出网）。
+        // 返回空串表示该地址不可用，调用方应回退默认。
+        public static string CheckBase(string b)
+        {
+            if (string.IsNullOrEmpty(b)) return "";
+            b = b.Trim();
+            Uri u;
+            if (!Uri.TryCreate(b, UriKind.Absolute, out u)) return "";
+            if (u.Scheme == Uri.UriSchemeHttps) return b;
+            if (u.Scheme == Uri.UriSchemeHttp && u.IsLoopback) return b;
+            return "";
         }
 
         public bool KeysReady
@@ -127,7 +204,16 @@ namespace LangYu
             var c = new Config();
             c.Hotwords.AddRange(DefaultHotwords());
             if (!File.Exists(Paths.CfgFile)) { try { c.Save(); } catch { } return c; }
-            foreach (var raw in File.ReadAllLines(Paths.CfgFile, Encoding.UTF8))
+            bool legacyPlain = false;
+            string[] lines;
+            try { lines = File.ReadAllLines(Paths.CfgFile, Encoding.UTF8); }
+            catch (Exception ex)
+            {
+                // 读不出来就按默认值启动，别让一个坏文件把整个程序带崩
+                Paths.Log("配置文件读取失败，按默认值启动：" + ex.Message);
+                return c;
+            }
+            foreach (var raw in lines)
             {
                 var line = raw.Trim();
                 if (line.Length == 0 || line.StartsWith("#") || line.StartsWith("[")) continue;
@@ -137,15 +223,26 @@ namespace LangYu
                 string v = line.Substring(eq + 1).Trim();
                 switch (k)
                 {
-                    case "appid": c.AppId = v; break;
-                    case "apikey": c.ApiKey = v; break;
-                    case "apisecret": c.ApiSecret = v; break;
+                    case "appid": if (Secrets.IsPlain(v)) legacyPlain = true; c.AppId = Secrets.Unprotect(v); break;
+                    case "apikey": if (Secrets.IsPlain(v)) legacyPlain = true; c.ApiKey = Secrets.Unprotect(v); break;
+                    case "apisecret": if (Secrets.IsPlain(v)) legacyPlain = true; c.ApiSecret = Secrets.Unprotect(v); break;
                     case "host": c.Host = v; break;
                     case "path": c.Path = v; break;
                     case "provider": c.Provider = (v.ToLowerInvariant() == "openai") ? "openai" : "xfyun"; break;
-                    case "openai_base": if (v.Length > 0) c.OpenAiBase = v; break;
+                    case "openai_base":
+                        if (v.Length > 0)
+                        {
+                            string safe = CheckBase(v);
+                            if (safe.Length == 0)
+                            {
+                                Paths.Log("配置里的接口地址既不是 https 也不是本机回环，已回退默认");
+                                c.OpenAiBase = DefaultBase;
+                            }
+                            else c.OpenAiBase = safe;
+                        }
+                        break;
                     case "openai_model": if (v.Length > 0) c.OpenAiModel = v; break;
-                    case "openai_key": c.OpenAiKey = v; break;
+                    case "openai_key": if (Secrets.IsPlain(v)) legacyPlain = true; c.OpenAiKey = Secrets.Unprotect(v); break;
                     case "output": c.OutputMode = v; break;
                     case "hotkey": if (v.Length > 0) c.Hotkey = v; break;
                     case "hotkeymode": c.HotkeyMode = (v == "hold" ? "hold" : "tap"); break;
@@ -162,6 +259,11 @@ namespace LangYu
                         break;
                 }
             }
+            // 旧版把密钥明文写在 config.ini 里：读到就顺手改写成 DPAPI 加密版
+            if (legacyPlain && Secrets.Available)
+            {
+                try { c.Save(); Paths.Log("配置里的明文密钥已升级为加密存储"); } catch { }
+            }
             return c;
         }
 
@@ -171,17 +273,18 @@ namespace LangYu
             var sb = new StringBuilder();
             sb.AppendLine("# 狼语输入法 配置文件");
             sb.AppendLine("# 语音识别：讯飞语音听写，或任何兼容 OpenAI /audio/transcriptions 的服务");
+            sb.AppendLine("# 密钥用当前 Windows 账户的 DPAPI 加密存放（enc:v1: 开头的串），换账户或换电脑需要重填");
             sb.AppendLine("[asr]");
-            sb.AppendLine("appid=" + AppId);
-            sb.AppendLine("apikey=" + ApiKey);
-            sb.AppendLine("apisecret=" + ApiSecret);
+            sb.AppendLine("appid=" + Secrets.Protect(AppId));
+            sb.AppendLine("apikey=" + Secrets.Protect(ApiKey));
+            sb.AppendLine("apisecret=" + Secrets.Protect(ApiSecret));
             sb.AppendLine("host=" + Host);
             sb.AppendLine("path=" + Path);
             sb.AppendLine("# provider=xfyun 用上面三个讯飞的值；provider=openai 用下面的 BaseURL + Key + 模型名");
             sb.AppendLine("provider=" + Provider);
             sb.AppendLine("openai_base=" + OpenAiBase);
             sb.AppendLine("openai_model=" + OpenAiModel);
-            sb.AppendLine("openai_key=" + OpenAiKey);
+            sb.AppendLine("openai_key=" + Secrets.Protect(OpenAiKey));
             sb.AppendLine();
             sb.AppendLine("[output]");
             sb.AppendLine("# input = 识别完直接打字上屏；clipboard = 只复制到剪贴板");

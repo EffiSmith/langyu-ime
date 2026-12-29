@@ -526,7 +526,7 @@
     </nav>
     <div class="side-foot">
       <div><span class="dot-live"></span><span id="trayState">在托盘运行中</span></div>
-      <div style="margin-top:6px">v1.0 · 讯飞听写 V2.0</div>
+      <div style="margin-top:6px">v1.4 · 讯飞听写 V2.0</div>
     </div>
   </aside>
 
@@ -654,7 +654,7 @@
           <p>候选窗和界面一起换色，点一下立刻应用</p>
         </div>
         <div class="skin-grid" id="skinGrid"></div>
-        <div class="foot-note">皮肤写进本机配置文件，换机器时随配置一起搬走</div>
+        <div class="foot-note">点一下下面的皮肤，才会写进你的小狼毫配置并重新部署——你没点之前程序不会动任何配置。换机器时随配置一起搬走</div>
       </section>
 
       <!-- 输入法 -->
@@ -751,7 +751,7 @@
                 <label>模型名<input id="aModel" spellcheck="false" placeholder="gpt-4o-transcribe"></label>
                 <label>API Key<input id="aKey" type="password" spellcheck="false" placeholder="sk-..."></label>
               </div>
-              <div class="khint">说完整段后一次上传。只要服务商支持标准的 /audio/transcriptions 接口就能用，比如 OpenAI 官方、硅基流动、阿里百炼兼容模式。</div>
+              <div class="khint">说完整段后一次上传。只要服务商支持标准的 /audio/transcriptions 接口就能用，比如 OpenAI 官方、硅基流动、阿里百炼兼容模式。接口地址必须是 https（本机 localhost 除外），否则密钥会明文上网，程序会拒绝保存。</div>
             </div>
             <div class="keyrow">
               <button class="btn primary" id="btnSaveKey">保存密钥</button>
@@ -841,7 +841,7 @@
           <div class="card row">
             <div class="rl">
               <div class="rt">关于 狼语输入法</div>
-              <div class="rs">v1.0 · 基于 小狼毫 / Weasel（Rime）改造 · GNU GPL v3 授权，不提供担保<br>
+              <div class="rs">v1.4 · 基于 小狼毫 / Weasel（Rime）改造 · GNU GPL v3 授权，不提供担保<br>
                 <span id="engineLine">引擎：讯飞 语音听写大模型（中英）V2.0 · 约 0.0014 元/次</span></div>
             </div>
             <div class="linkbar">
@@ -1204,6 +1204,16 @@ document.getElementById("btnSaveKey").addEventListener("click",()=>{
   const ab = v("aBase"), am = v("aModel"), ak = v("aKey");
   if(prov === "xfyun" && (!a || !k || !s)){ window.__toast("讯飞三项都要填"); return; }
   if(prov === "openai" && (!ab || !am || !ak)){ window.__toast("接口地址、模型名、Key 都要填"); return; }
+  if(prov === "openai"){
+    // 密钥会随请求发出去，明文 http 等于裸奔：只放行 https，以及本机自建服务
+    let u = null;
+    try { u = new URL(ab || "https://api.openai.com/v1"); } catch(e){ window.__toast("接口地址格式不对"); return; }
+    const loop = (u.hostname === "localhost" || u.hostname === "127.0.0.1" || u.hostname === "::1" || u.hostname === "[::1]");
+    if(u.protocol !== "https:" && !(u.protocol === "http:" && loop)){
+      window.__toast("接口地址必须是 https（本机 localhost 可用 http）");
+      return;
+    }
+  }
   send("saveKeys|" + [prov, a, k, s, ab || "https://api.openai.com/v1", am || "gpt-4o-transcribe", ak].join("|"));
   provTouched = false;
   document.getElementById("kApp").value = ""; document.getElementById("kKey").value = ""; document.getElementById("kSec").value = "";

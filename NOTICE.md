@@ -1,6 +1,6 @@
 # NOTICE — 狼语输入法 (LangYu)
 
-**版本**：v1.3
+**版本**：v1.4
 **版权**：Copyright (C) 2026 EffiSmith
 **许可**：GNU General Public License v3.0（全文见 `LICENSE`）
 
@@ -48,7 +48,7 @@
 GPLv3 要求分发可执行文件时一并提供对应源码（Corresponding Source）。
 
 - **随安装包同目录提供**：`狼语输入法-源码.zip`，含全部 C# 源码、HTML 界面、构建脚本、`LICENSE`、本 `NOTICE.md`
-- **公开仓库**：`https://github.com/EffiSmith/langyu-ime`
+- **公开仓库**：`https://atomgit.com/gcw_8Mf8PeHV/langyu-ime`
 - 构建步骤见 `docs/构建说明.md`，可自行编译出与发布版一致的 `狼语输入法.exe`
 
 源码包内不含以下内容，它们不属于本作品的对应源码：
@@ -80,4 +80,4 @@ GPLv3 要求分发可执行文件时一并提供对应源码（Corresponding Sou
 ## 六、联系
 
 - 作者：EffiSmith
-- 仓库：`https://github.com/EffiSmith/langyu-ime`
+- 仓库：`https://atomgit.com/gcw_8Mf8PeHV/langyu-ime`
