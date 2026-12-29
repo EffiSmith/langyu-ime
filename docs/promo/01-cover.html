@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>狼语输入法 · 封面</title>
+<style>
+  :root{
+    --ink:#1b2430; --ink2:#4c5a68; --muted:#8592a1;
+    --brand:#185FA5; --brand-d:#0C447C; --brand-l:#E6F1FB;
+    --teal:#0F6E56; --teal-l:#E1F5EE;
+    --line:rgba(24,95,165,.14);
+    --bg1:#ffffff; --bg2:#eef3f8;
+  }
+  *{margin:0;padding:0;box-sizing:border-box;}
+  html,body{background:#e9edf2;font-family:"PingFang SC","Microsoft YaHei","Noto Sans SC",-apple-system,sans-serif;-webkit-font-smoothing:antialiased;}
+  .stage{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:40px;}
+  .poster{position:relative;width:1080px;height:1440px;background:linear-gradient(160deg,var(--bg1) 0%,var(--bg2) 100%);overflow:hidden;color:var(--ink);border-radius:28px;box-shadow:0 24px 60px rgba(20,40,70,.18);}
+  .glow{position:absolute;width:900px;height:900px;right:-320px;top:-360px;border-radius:50%;background:radial-gradient(circle,rgba(24,95,165,.18),rgba(24,95,165,0) 62%);}
+  .glow2{position:absolute;width:720px;height:720px;left:-260px;bottom:-320px;border-radius:50%;background:radial-gradient(circle,rgba(15,110,86,.15),rgba(15,110,86,0) 62%);}
+  .grid{position:absolute;inset:0;background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradient(90deg,var(--line) 1px,transparent 1px);background-size:72px 72px;opacity:.5;}
+  .content{position:relative;z-index:2;height:100%;display:flex;flex-direction:column;padding:96px 88px 80px;}
+  .eyebrow{display:inline-flex;align-items:center;gap:14px;font-size:24px;letter-spacing:4px;color:var(--brand);font-weight:600;}
+  .eyebrow .dot{width:12px;height:12px;border-radius:50%;background:var(--brand);}
+  .brand{margin-top:42px;font-size:30px;font-weight:700;color:var(--ink2);letter-spacing:2px;}
+  .brand span{color:var(--muted);font-weight:500;letter-spacing:1px;}
+  h1{margin-top:24px;font-size:116px;line-height:1.1;font-weight:800;letter-spacing:2px;color:var(--ink);}
+  h1 .accent{color:var(--brand);}
+  .sub{margin-top:38px;font-size:34px;line-height:1.65;color:var(--ink2);max-width:780px;font-weight:400;}
+  .pills{margin-top:54px;display:flex;gap:18px;flex-wrap:wrap;}
+  .pill{font-size:26px;font-weight:600;color:var(--brand-d);background:var(--brand-l);border:1px solid var(--line);padding:16px 32px;border-radius:999px;}
+  .pill.t{color:var(--teal);background:var(--teal-l);}
+  .wave{margin-top:auto;display:flex;align-items:flex-end;gap:11px;height:132px;}
+  .wave span{width:20px;border-radius:10px;background:linear-gradient(180deg,var(--brand),var(--teal));}
+  .footer{display:flex;justify-content:space-between;align-items:center;border-top:1px solid var(--line);padding-top:30px;font-size:20px;color:var(--muted);}
+  .footer div:last-child{white-space:nowrap;}
+  .footer b{color:var(--ink2);font-weight:600;}
+  #exportBtn{position:fixed;top:24px;right:24px;z-index:99;padding:14px 26px;font-size:16px;font-weight:600;color:#fff;background:var(--brand);border:none;border-radius:10px;cursor:pointer;box-shadow:0 8px 20px rgba(24,95,165,.35);}
+  #exportBtn:hover{background:var(--brand-d);}
+</style>
+</head>
+<body>
+<button id="exportBtn">导出 PNG</button>
+<div class="stage">
+  <div class="poster">
+    <div class="glow"></div><div class="glow2"></div><div class="grid"></div>
+    <div class="content">
+      <div class="eyebrow"><span class="dot"></span>WINDOWS · 中文语音输入法</div>
+      <div class="brand">狼语输入法 <span>LangYu IME</span></div>
+      <h1>按住 <span class="accent">Alt</span><br>说话即成字</h1>
+      <div class="sub">面向 Windows 的中文输入法，内置双引擎语音识别。说完直接上屏，不切窗口、不断思路。</div>
+      <div class="pills">
+        <span class="pill">双引擎语音</span>
+        <span class="pill">场合智能</span>
+        <span class="pill t">本地私有</span>
+      </div>
+      <div class="wave">
+        <span style="height:36px"></span><span style="height:64px"></span><span style="height:98px"></span>
+        <span style="height:52px"></span><span style="height:120px"></span><span style="height:78px"></span>
+        <span style="height:44px"></span><span style="height:104px"></span><span style="height:66px"></span>
+        <span style="height:92px"></span><span style="height:40px"></span><span style="height:58px"></span>
+      </div>
+      <div class="footer">
+        <div><b>狼语输入法</b> · GPLv3 开源</div>
+        <div>atomgit.com/gcw_8Mf8PeHV/langyu-ime</div>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+(function(){
+  function loadScript(src){return new Promise(function(res,rej){var s=document.createElement('script');s.src=src;s.async=true;s.onload=function(){res();};s.onerror=function(){rej(new Error('load fail'));};document.head.appendChild(s);});}
+  async function ensure(){ if(window.htmlToImage) return;
+    try{ await loadScript('https://cdn.jsdelivr.net/npm/html-to-image@1.11.11/dist/html-to-image.js'); }catch(e){}
+    if(!window.htmlToImage){ await loadScript('https://unpkg.com/html-to-image@1.11.11/dist/html-to-image.js'); } }
+  document.getElementById('exportBtn').addEventListener('click', async function(){
+    var btn=this, old=btn.textContent; btn.textContent='导出中…'; btn.disabled=true;
+    try{ await ensure(); if(!window.htmlToImage) throw new Error('导出库加载失败，请检查网络后重试');
+      await document.fonts.ready; await new Promise(function(r){setTimeout(r,200);});
+      var dataUrl=await htmlToImage.toPng(document.querySelector('.poster'),{pixelRatio:3,cacheBust:true,backgroundColor:'#ffffff'});
+      var a=document.createElement('a'); a.href=dataUrl; a.download='狼语输入法-01-封面.png'; a.click();
+    }catch(err){ alert('导出失败：'+err.message); }
+    btn.textContent=old; btn.disabled=false;
+  });
+})();
+</script>
+</body>
+</html>

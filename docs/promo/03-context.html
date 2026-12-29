@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>狼语输入法 · 场合感知</title>
+<style>
+  :root{
+    --ink:#1b2430; --ink2:#4c5a68; --muted:#8592a1;
+    --brand:#185FA5; --brand-d:#0C447C; --brand-l:#E6F1FB;
+    --teal:#0F6E56; --teal-l:#E1F5EE;
+    --line:rgba(24,95,165,.14); --card:#ffffff;
+    --bg1:#ffffff; --bg2:#eef3f8;
+  }
+  *{margin:0;padding:0;box-sizing:border-box;}
+  html,body{background:#e9edf2;font-family:"PingFang SC","Microsoft YaHei","Noto Sans SC",-apple-system,sans-serif;-webkit-font-smoothing:antialiased;}
+  .stage{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:40px;}
+  .poster{position:relative;width:1080px;height:1440px;background:linear-gradient(160deg,var(--bg1) 0%,var(--bg2) 100%);overflow:hidden;color:var(--ink);border-radius:28px;box-shadow:0 24px 60px rgba(20,40,70,.18);}
+  .glow{position:absolute;width:820px;height:820px;left:-320px;top:-320px;border-radius:50%;background:radial-gradient(circle,rgba(15,110,86,.15),rgba(15,110,86,0) 62%);}
+  .grid{position:absolute;inset:0;background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradient(90deg,var(--line) 1px,transparent 1px);background-size:72px 72px;opacity:.45;}
+  .content{position:relative;z-index:2;height:100%;display:flex;flex-direction:column;padding:88px 88px 76px;}
+  .eyebrow{display:inline-flex;align-items:center;gap:14px;font-size:23px;letter-spacing:3px;color:var(--teal);font-weight:600;}
+  .eyebrow .dot{width:12px;height:12px;border-radius:50%;background:var(--teal);}
+  h2{margin-top:26px;font-size:76px;line-height:1.14;font-weight:800;letter-spacing:1px;color:var(--ink);}
+  .sub{margin-top:26px;font-size:30px;line-height:1.6;color:var(--ink2);max-width:880px;}
+  .chips{margin-top:44px;display:grid;grid-template-columns:repeat(3,1fr);gap:20px;}
+  .chip{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:26px 30px;box-shadow:0 10px 24px rgba(20,40,70,.05);}
+  .chip .zh{font-size:32px;font-weight:700;color:var(--ink);}
+  .chip .en{margin-top:8px;font-size:20px;letter-spacing:1px;color:var(--muted);text-transform:uppercase;}
+  .chip .bar{margin-top:16px;height:6px;border-radius:6px;background:linear-gradient(90deg,var(--brand),var(--teal));}
+  .feats{margin-top:auto;display:flex;flex-direction:column;gap:26px;}
+  .feat{display:flex;align-items:flex-start;gap:24px;background:var(--card);border:1px solid var(--line);border-radius:20px;padding:30px 34px;box-shadow:0 12px 28px rgba(20,40,70,.06);}
+  .feat .ic{flex:0 0 60px;width:60px;height:60px;border-radius:16px;background:var(--brand-l);color:var(--brand);display:flex;align-items:center;justify-content:center;}
+  .feat:nth-child(2) .ic{background:var(--teal-l);color:var(--teal);}
+  .feat .ic svg{width:32px;height:32px;}
+  .feat h3{font-size:33px;font-weight:800;color:var(--ink);}
+  .feat p{margin-top:8px;font-size:26px;line-height:1.55;color:var(--ink2);}
+  .footer{margin-top:40px;display:flex;justify-content:space-between;align-items:center;border-top:1px solid var(--line);padding-top:28px;font-size:20px;color:var(--muted);}
+  .footer div:last-child{white-space:nowrap;}
+  .footer b{color:var(--ink2);font-weight:600;}
+  #exportBtn{position:fixed;top:24px;right:24px;z-index:99;padding:14px 26px;font-size:16px;font-weight:600;color:#fff;background:var(--teal);border:none;border-radius:10px;cursor:pointer;box-shadow:0 8px 20px rgba(15,110,86,.35);}
+  #exportBtn:hover{background:#0a5342;}
+</style>
+</head>
+<body>
+<button id="exportBtn">导出 PNG</button>
+<div class="stage">
+  <div class="poster">
+    <div class="glow"></div><div class="grid"></div>
+    <div class="content">
+      <div class="eyebrow"><span class="dot"></span>核心能力 02 · 场合感知</div>
+      <h2>它会看场合说话</h2>
+      <div class="sub">按前台应用识别写作场合，自动调整标点、热词与输出风格，写邮件和敲代码各得其所。</div>
+      <div class="chips">
+        <div class="chip"><div class="zh">办公</div><div class="en">Office</div><div class="bar"></div></div>
+        <div class="chip"><div class="zh">聊天</div><div class="en">Chat</div><div class="bar"></div></div>
+        <div class="chip"><div class="zh">代码</div><div class="en">Code</div><div class="bar"></div></div>
+        <div class="chip"><div class="zh">终端</div><div class="en">Terminal</div><div class="bar"></div></div>
+        <div class="chip"><div class="zh">文档</div><div class="en">Document</div><div class="bar"></div></div>
+        <div class="chip"><div class="zh">邮件</div><div class="en">Mail</div><div class="bar"></div></div>
+      </div>
+      <div class="feats">
+        <div class="feat">
+          <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h10"/><path d="M4 12h16"/><path d="M4 17h7"/></svg></div>
+          <div><h3>中英边界规范化</h3><p>中文与英文、数字、单位之间自动断句，不再粘成一团。</p></div>
+        </div>
+        <div class="feat">
+          <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h16"/><path d="M8 16V8"/><path d="M13 16V5"/><path d="M18 16v-6"/></svg></div>
+          <div><h3>句尾自动补句号</h3><p>只补标点、不改写你的原话，说完就是一段完整的句子。</p></div>
+        </div>
+        <div class="feat">
+          <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg></div>
+          <div><h3>候选词越用越顺</h3><p>沿用 Rime user_dict：选过的词下次靠前，零额外体积。</p></div>
+        </div>
+      </div>
+      <div class="footer">
+        <div><b>狼语输入法</b> · 智能输出</div>
+        <div>atomgit.com/gcw_8Mf8PeHV/langyu-ime</div>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+(function(){
+  function loadScript(src){return new Promise(function(res,rej){var s=document.createElement('script');s.src=src;s.async=true;s.onload=function(){res();};s.onerror=function(){rej(new Error('load fail'));};document.head.appendChild(s);});}
+  async function ensure(){ if(window.htmlToImage) return;
+    try{ await loadScript('https://cdn.jsdelivr.net/npm/html-to-image@1.11.11/dist/html-to-image.js'); }catch(e){}
+    if(!window.htmlToImage){ await loadScript('https://unpkg.com/html-to-image@1.11.11/dist/html-to-image.js'); } }
+  document.getElementById('exportBtn').addEventListener('click', async function(){
+    var btn=this, old=btn.textContent; btn.textContent='导出中…'; btn.disabled=true;
+    try{ await ensure(); if(!window.htmlToImage) throw new Error('导出库加载失败，请检查网络后重试');
+      await document.fonts.ready; await new Promise(function(r){setTimeout(r,200);});
+      var dataUrl=await htmlToImage.toPng(document.querySelector('.poster'),{pixelRatio:3,cacheBust:true,backgroundColor:'#ffffff'});
+      var a=document.createElement('a'); a.href=dataUrl; a.download='狼语输入法-03-场合感知.png'; a.click();
+    }catch(err){ alert('导出失败：'+err.message); }
+    btn.textContent=old; btn.disabled=false;
+  });
+})();
+</script>
+</body>
+</html>
