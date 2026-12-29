@@ -288,14 +288,28 @@ namespace LangYu
             if (File.Exists(path)) t = Read("weasel.custom.yaml");
             else t = "patch:\r\n";
             if (t.Length == 0) t = "patch:\r\n";
+            // 文件存在但没有 patch 顶层（用户自己写坏的、或空文件），补一个，否则下面的子键无处可挂
+            if (t.IndexOf("patch:", StringComparison.Ordinal) < 0) t = "patch:\r\n" + t;
 
+            // 配色定义缺失就补一份，已存在就不重复追加
             if (t.IndexOf("preset_color_schemes/" + s.Id + ":", StringComparison.Ordinal) < 0)
                 t = t.TrimEnd() + "\r\n\r\n" + SkinYaml(s);
 
-            t = Regex.Replace(t, @"(?m)^([ \t]*)style/color_scheme_dark:[ \t]*[^\r\n]*$",
-                              "$1style/color_scheme_dark: " + s.Id);
-            t = Regex.Replace(t, @"(?m)^([ \t]*)style/color_scheme:[ \t]*[^\r\n]*$",
-                              "$1style/color_scheme: " + s.Id);
+            // 关键：干净机器的 weasel.custom.yaml 里根本没有 style/color_scheme 这一行。
+            // 只做替换的话，点皮肤只会把配色定义写进去、从不把当前配色指过去，外观一直不变。
+            // 另外正则不能写 [^\r\n]*$ —— 行尾是 \r\n 时 .NET 的 $ 匹配不到 \r 前面，替换会静默失败。
+            if (Regex.IsMatch(t, @"(?m)^[ \t]*style/color_scheme_dark:"))
+                t = Regex.Replace(t, @"(?m)^([ \t]*)style/color_scheme_dark:[^\r\n]*",
+                                  "$1style/color_scheme_dark: " + s.Id);
+            else
+                t = t.TrimEnd() + "\r\n  style/color_scheme_dark: " + s.Id;
+
+            if (Regex.IsMatch(t, @"(?m)^[ \t]*style/color_scheme:"))
+                t = Regex.Replace(t, @"(?m)^([ \t]*)style/color_scheme:[^\r\n]*",
+                                  "$1style/color_scheme: " + s.Id);
+            else
+                t = t.TrimEnd() + "\r\n  style/color_scheme: " + s.Id;
+
             Write("weasel.custom.yaml", t);
         }
 

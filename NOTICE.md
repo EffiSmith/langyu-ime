@@ -1,6 +1,6 @@
 # NOTICE — 狼语输入法 (LangYu)
 
-**版本**：v1.5.4
+**版本**：v1.5.5
 **版权**：Copyright (C) 2026 EffiSmith
 **许可**：GNU General Public License v3.0（全文见 `LICENSE`）
 
@@ -39,10 +39,12 @@
 | 词库桥接 | **新增** Rime 配置读写层：候选窗配色、自定义短语、热词、候选位置记忆的落盘与部署 |
 | 界面 | 工作台六页：语音输入 / 识别历史 / 词库 / 皮肤 / 输入法 / 设置 |
 | 图标 | 全套图标重制（托盘三态、程序、快捷方式、安装包） |
-| 皮肤 | 新增六套候选窗配色方案，可在工作台内一键切换 |
+| 皮肤 | 新增候选窗外观文件 `assets/skin/weasel.custom.yaml`（8 套配色，默认"钢青"），**随包分发**；安装时写入当前用户的 `%APPDATA%\Rime\weasel.custom.yaml`。这是本项目原创的配置文件，不是上游文件。若目标机器已有用户自己的配色，安装器会先备份再升级、或原样保留不动 |
 | 候选行为 | 新增候选位置记忆（同一拼音选过的位置，下次自动提前） |
 | 安装 | **新增**独立的单文件安装程序（payload 内嵌），把输入法注册进 Windows 的 TSF 输入法列表；安装需要管理员授权 |
 | 方案 | **新增**默认输入方案 `langyu_pinyin.schema.yaml`，并把 `default.yaml` 的 `schema_list` 收敛到该方案（上游 data 目录只有词典、没有方案文件，不改的话干净机器装完打不出中文） |
+
+为什么皮肤要随包：Rime 的候选窗外观只由**用户目录**的 `weasel.custom.yaml` 决定，共享目录里那份上游 `weasel.yaml` 的默认值是 `aqua`（竖排、小字、系统蓝条）。这个文件如果不随包铺到用户目录，装到另一台电脑上候选窗就是上游默认样子——所以安装器会把它写进去。
 
 ### 2.2 对上游 Weasel 二进制所做的改造
 
@@ -76,7 +78,7 @@ GPLv3 要求分发可执行文件时一并提供对应源码（Corresponding Sou
 
 获取方式：
 
-- **随安装包同目录提供**：`langyu-src-v1.5.4.zip`
+- **随安装包同目录提供**：`langyu-src-v1.5.5.zip`
 - **公开仓库**：`https://atomgit.com/gcw_8Mf8PeHV/langyu-ime`
 - 构建步骤见 `docs/构建说明.md` 与 `weasel-patch/README.md`
 

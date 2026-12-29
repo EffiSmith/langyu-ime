@@ -73,7 +73,7 @@ pwsh -File weasel-patch\build-ime.ps1 `
 - `ime\WeaselServer.exe` 的图标在资源管理器里是狼耳朵
 - `ime\data\` 有 55 个文件，`data\langyu_pinyin.schema.yaml` 在位，`data\default.yaml` 的 `schema_list` 只有 `langyu_pinyin`
 
-**关于体积**：上面表格里的「发布大小」就是用当前 `pristine\` + 当前 `assets\langyu.ico` 跑一遍脚本得到的字节数，可以逐字节复现（v1.5.4 起本机构建也走这条路径，不再沿用旧包里的二进制）。早期版本（v1.5.3 及以前）的 `ime\` 是在已经改造过的文件上二次打补丁得到的，图标组叠了多轮，体积偏大 1 MB 左右，功能一样但属于脏产物，已在 v1.5.4 清理。
+**关于体积**：上面表格里的「发布大小」就是用当前 `pristine\` + 当前 `assets\langyu.ico` 跑一遍脚本得到的字节数，可以逐字节复现（v1.5.5 起本机构建也走这条路径，不再沿用旧包里的二进制）。早期版本（v1.5.3 及以前）的 `ime\` 是在已经改造过的文件上二次打补丁得到的，图标组叠了多轮，体积偏大 1 MB 左右，功能一样但属于脏产物，已在 v1.5.5 清理。
 
 ## 五、为什么不做源码级重建
 

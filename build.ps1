@@ -56,6 +56,9 @@ Copy-Item "$wv\runtimes\win-x64\native\WebView2Loader.dll" (Join-Path $payload "
 Copy-Item (Join-Path $here "LICENSE") $payload -Force
 Copy-Item (Join-Path $here "NOTICE.md") $payload -Force
 Copy-Item (Join-Path $here "weasel-patch\README.md") (Join-Path $payload "NOTICE-weasel-patch.md") -Force
+# 出厂候选窗外观：装完由安装器写进 %APPDATA%\Rime\weasel.custom.yaml。
+# 不放 ime\ 里 —— 那是输入法本体目录，皮肤属于用户配置，安装时才落位。
+Copy-Item (Join-Path $here "assets\skin\weasel.custom.yaml") (Join-Path $payload "langyu-skin.yaml") -Force
 $docSrc = Join-Path $here "docs\安装与使用说明.md"
 if (-not (Test-Path $docSrc)) { $docSrc = Join-Path $here "安装与使用说明.md" }
 if (Test-Path $docSrc) { Copy-Item $docSrc $payload -Force } else { Write-Host "  提示：未找到 安装与使用说明.md，安装包将不带使用说明" -ForegroundColor Yellow }

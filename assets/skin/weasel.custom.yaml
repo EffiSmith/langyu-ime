@@ -1,0 +1,223 @@
+# ============================================================
+# 狼语输入法 外观 —— 候选窗皮肤
+#
+# 设计目标：iOS 键盘的观感搬到 Windows。
+#   · 一张白卡片、发丝级描边、极轻投影、圆角
+#   · 候选横排，只留“字”本身；拼音注释退到三级灰，不抢视线
+#   · 选中项 = 强调色胶囊（DeepSeek 蓝 #4D6BFE）+ 白字
+#   · 深色模式自动换成 iOS 深色卡片
+#
+# 改完保存 → 重新部署 生效。
+# ============================================================
+
+patch:
+  # ---------------- 字体 ----------------
+  # 前 5 项是 emoji 码位绑定，保留雾凇原样，否则彩色 emoji 会变成黑白方块。
+  # Segoe UI 负责拉丁字母（观感最接近 SF Pro），Noto Sans SC 负责汉字（最接近苹方）。
+  style/font_face: "Segoe UI Emoji:23:23, Segoe UI Emoji:2a:2a, Segoe UI Emoji:30:39, Segoe UI Emoji:fe0f:fe0f, Segoe UI Emoji:20e3:20e3, Segoe UI, Noto Sans SC, Microsoft YaHei UI, Segoe UI Emoji, Noto Color Emoji"
+  style/label_font_face: "Segoe UI, Noto Sans SC"
+  style/comment_font_face: "Segoe UI, Noto Sans SC"
+  style/max_width: 760
+  style/font_point: 16            # 主字号：接近 iOS 键盘的舒展感
+  style/label_font_point: 14      # 序号
+  style/comment_font_point: 13    # 拼音注释
+
+  # ---------------- 布局：卡片感 ----------------
+  style/horizontal: true
+  style/inline_preedit: true      # 编码显示在输入框内，候选窗只列字 → 更干净
+  style/preedit_type: composition
+  style/layout:
+    corner_radius: 14             # 候选窗圆角
+    round_corner: 8               # 高亮胶囊圆角
+    border_width: 1               # 发丝描边
+    margin_x: 14
+    margin_y: 11
+    spacing: 16
+    candidate_spacing: 20         # 候选间距，iOS 的从容感
+    hilite_spacing: 6
+    hilite_padding: 7
+    shadow_radius: 14             # 极轻投影（配合配色里的 shadow_color）
+    shadow_offset_x: 0
+    shadow_offset_y: 3
+    align_type: center
+    max_width: 760                  # 长句短语（;zb 等）不把候选窗撑满整屏
+    min_width: 0
+  style/hover_type: none          # 鼠标划过不抢选中，保持键入主导
+  style/paging_on_scroll: true
+  style/enhanced_position: true
+  style/candidate_abbreviate_length: 28   # 候选文字超长时截断显示
+
+  # ---------------- 配色 ----------------
+  style/color_scheme: langyu_steel
+  style/color_scheme_dark: langyu_steel
+
+  preset_color_schemes/dsh_day:
+    name: "狼语 · 晨光"
+    author: 狼语
+    color_format: rgba                   # 0xrrggbbaa，写色值更直观
+    back_color: 0xFFFFFFF5               # 白卡片，95% 不透明
+    border_color: 0x00000012             # 发丝灰描边
+    shadow_color: 0x0000001A             # 极轻投影
+    candidate_text_color: 0x1C1C1EFF     # iOS 主文字黑
+    text_color: 0x1C1C1EFF
+    label_color: 0x8E8E93FF              # iOS 次级灰（序号）
+    comment_text_color: 0xC7C7CCFF       # iOS 三级灰（拼音注释，退到背景）
+    hilited_text_color: 0x1C1C1EFF
+    hilited_back_color: 0x00000000       # 编码不加底色
+    hilited_candidate_back_color: 0x4D6BFEFF   # 强调蓝胶囊
+    hilited_candidate_text_color: 0xFFFFFFFF
+    hilited_candidate_label_color: 0xE8ECFFFF  # 蓝底上的序号，略淡的白
+    hilited_comment_text_color: 0xD7DEFFFF
+    hilited_candidate_border_color: 0x00000000
+    hilited_mark_color: 0x00000000       # 不画 Win11 竖标 → 更简约
+
+  preset_color_schemes/dsh_night:
+    name: "狼语 · 夜阑"
+    author: 狼语
+    color_format: rgba
+    back_color: 0x1C1C1EF2               # iOS 深色卡片
+    border_color: 0xFFFFFF1A
+    shadow_color: 0x00000059
+    candidate_text_color: 0xF2F2F7FF
+    text_color: 0xF2F2F7FF
+    label_color: 0x8E8E93FF
+    comment_text_color: 0x5A5A5EFF
+    hilited_text_color: 0xF2F2F7FF
+    hilited_back_color: 0x00000000
+    hilited_candidate_back_color: 0x5B76FFFF
+    hilited_candidate_text_color: 0xFFFFFFFF
+    hilited_candidate_label_color: 0xE8ECFFFF
+    hilited_comment_text_color: 0xD7DEFFFF
+    hilited_candidate_border_color: 0x00000000
+    hilited_mark_color: 0x00000000
+
+  # ---------------- 状态与托盘 ----------------
+  show_notifications: true        # 切中英时给一次轻提示（800ms，不打扰）
+  show_notifications_time: 800
+  style/display_tray_icon: true
+  style/ascii_tip_follow_cursor: true
+
+  # ---------------- 其他可调项（按需解锁）----------------
+  # style/vertical_text: true            # 竖排候选
+  # style/layout/corner_radius: 0        # 想要直角就设 0
+  # style/hover_type: hilite             # 鼠标划过即选中
+  # style/inline_preedit: false          # 候选窗内单独显示编码区
+
+  preset_color_schemes/langyu_aurora:
+    name: "极简白"
+    author: "狼语"
+    color_format: rgba
+    back_color: 0xFFFFFFF5
+    border_color: 0x00000012
+    shadow_color: 0x0000001A
+    candidate_text_color: 0x1C1C1EFF
+    text_color: 0x1C1C1EFF
+    label_color: 0x8E8E93FF
+    comment_text_color: 0xC7C7CCFF
+    hilited_text_color: 0x1C1C1EFF
+    hilited_back_color: 0x00000000
+    hilited_candidate_back_color: 0x4D6BFEFF
+    hilited_candidate_text_color: 0xFFFFFFFF
+    hilited_candidate_label_color: 0xE8ECFFFF
+    hilited_comment_text_color: 0xD7DEFFFF
+    hilited_candidate_border_color: 0x00000000
+    hilited_mark_color: 0x00000000
+
+  preset_color_schemes/langyu_ink:
+    name: "墨夜"
+    author: "狼语"
+    color_format: rgba
+    back_color: 0x000000F2
+    border_color: 0xFFFFFF1A
+    shadow_color: 0x00000080
+    candidate_text_color: 0xF5F7FAFF
+    text_color: 0xF5F7FAFF
+    label_color: 0x7A828EFF
+    comment_text_color: 0x4A5058FF
+    hilited_text_color: 0xF5F7FAFF
+    hilited_back_color: 0x00000000
+    hilited_candidate_back_color: 0x2B6BFFFF
+    hilited_candidate_text_color: 0xFFFFFFFF
+    hilited_candidate_label_color: 0xE4EEFFFF
+    hilited_comment_text_color: 0xD6E4FFFF
+    hilited_candidate_border_color: 0x00000000
+    hilited_mark_color: 0x00000000
+
+  preset_color_schemes/langyu_wolf:
+    name: "狼烟"
+    author: "狼语"
+    color_format: rgba
+    back_color: 0xFBF6EDF5
+    border_color: 0x00000014
+    shadow_color: 0x2B1A0019
+    candidate_text_color: 0x2B2620FF
+    text_color: 0x2B2620FF
+    label_color: 0x9A8F80FF
+    comment_text_color: 0xC4B8A6FF
+    hilited_text_color: 0x2B2620FF
+    hilited_back_color: 0x00000000
+    hilited_candidate_back_color: 0xC8862AFF
+    hilited_candidate_text_color: 0xFFFFFFFF
+    hilited_candidate_label_color: 0xFFF2DCFF
+    hilited_comment_text_color: 0xFFE6C2FF
+    hilited_candidate_border_color: 0x00000000
+    hilited_mark_color: 0x00000000
+
+  preset_color_schemes/langyu_pine:
+    name: "松林"
+    author: "狼语"
+    color_format: rgba
+    back_color: 0xF4FAF6F5
+    border_color: 0x00000012
+    shadow_color: 0x0E3A2219
+    candidate_text_color: 0x14271EFF
+    text_color: 0x14271EFF
+    label_color: 0x7E9488FF
+    comment_text_color: 0xB6C8BEFF
+    hilited_text_color: 0x14271EFF
+    hilited_back_color: 0x00000000
+    hilited_candidate_back_color: 0x1F8A5BFF
+    hilited_candidate_text_color: 0xFFFFFFFF
+    hilited_candidate_label_color: 0xD8F3E6FF
+    hilited_comment_text_color: 0xC9E8DAFF
+    hilited_candidate_border_color: 0x00000000
+    hilited_mark_color: 0x00000000
+
+  preset_color_schemes/langyu_steel:
+    name: "钢青"
+    author: "狼语"
+    color_format: rgba
+    back_color: 0xEDF1F6F5
+    border_color: 0x00000012
+    shadow_color: 0x0B162019
+    candidate_text_color: 0x1B2430FF
+    text_color: 0x1B2430FF
+    label_color: 0x7C8899FF
+    comment_text_color: 0xB3BDC9FF
+    hilited_text_color: 0x1B2430FF
+    hilited_back_color: 0x00000000
+    hilited_candidate_back_color: 0x37536BFF
+    hilited_candidate_text_color: 0xFFFFFFFF
+    hilited_candidate_label_color: 0xDCE6F0FF
+    hilited_comment_text_color: 0xCFDCE8FF
+    hilited_candidate_border_color: 0x00000000
+    hilited_mark_color: 0x00000000
+  preset_color_schemes/langyu_deep:
+    name: "深海"
+    author: "狼语"
+    color_format: rgba
+    back_color: 0x121A2BF2
+    border_color: 0xFFFFFF14
+    shadow_color: 0x00000066
+    candidate_text_color: 0xE8EFFAFF
+    text_color: 0xE8EFFAFF
+    label_color: 0x6C7A93FF
+    comment_text_color: 0x43506BFF
+    hilited_text_color: 0xE8EFFAFF
+    hilited_back_color: 0x00000000
+    hilited_candidate_back_color: 0x3D7BF7FF
+    hilited_candidate_text_color: 0xFFFFFFFF
+    hilited_candidate_label_color: 0xC8DCFFFF
+    hilited_comment_text_color: 0xD3E3FFFF
+    hilited_candidate_border_color: 0x00000000
+    hilited_mark_color: 0x00000000

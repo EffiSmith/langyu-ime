@@ -290,6 +290,9 @@ namespace LangYuSetup
                 string lm;
                 AddProfile(imeDir, false, out lm);
 
+                p(76, "正在铺候选窗外观…");
+                string skinNote = DeploySkin(installDir);
+
                 p(80, "正在首次生成词库（可能要一两分钟）…");
                 DeployRime(imeDir);
 
@@ -306,6 +309,7 @@ namespace LangYuSetup
                 {
                     all.Add("本机原来就有 Rime 配置，方案列表沿用你原来的；想用狼语拼音，在工作台“输入法”页的方案里勾选");
                 }
+                if (skinNote != null) all.Add(skinNote);
                 if (lm != null) all.Add(lm);
                 return all.Count == 0 ? "ok" : ("ok|" + string.Join("；", all.ToArray()));
             }
@@ -333,6 +337,7 @@ namespace LangYuSetup
                 p(50, "正在还原注册信息…");
                 RestoreReg(notes);
                 RestoreRun(notes);
+                RestoreSkin(notes);
 
                 p(70, "正在还原系统文件…");
                 RestoreDll(Sys32, "System32-weasel.dll", notes);
@@ -453,6 +458,86 @@ namespace LangYuSetup
                     notes.Add("遗留文件 " + old + " 正在被系统占用，重启后可手动删除");
                 }
             }
+        }
+
+        /// <summary>
+        /// 把出厂的候选窗外观写进当前用户的 Rime 目录。
+        /// Rime 只认 %APPDATA%\Rime\weasel.custom.yaml；共享目录里那份上游 weasel.yaml 的默认是
+        /// aqua（竖排、小字、系统蓝条）。不写这个文件，装到一台新电脑上候选窗就跟产品不是同一个
+        /// 东西——用户看到的就是"皮肤完全没有了"。
+        /// </summary>
+        static string DeploySkin(string installDir)
+        {
+            try
+            {
+                string src = Path.Combine(installDir, "langyu-skin.yaml");
+                if (!File.Exists(src)) return "安装包里没有 langyu-skin.yaml，候选窗只能用输入法默认外观";
+
+                string rimeDir = Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Rime");
+                if (!Directory.Exists(rimeDir)) Directory.CreateDirectory(rimeDir);
+                string dst = Path.Combine(rimeDir, "weasel.custom.yaml");
+                string body = File.ReadAllText(src, Encoding.UTF8);
+
+                if (File.Exists(dst))
+                {
+                    string cur = File.ReadAllText(dst, Encoding.UTF8);
+                    if (NormalizeSkin(cur) == NormalizeSkin(body)) return null;   // 已经是这一版外观
+
+                    // 里面已经有 langyu_ 的配色，说明是我们铺过的旧版，直接升级
+                    bool ours = cur.IndexOf("preset_color_schemes/langyu_", StringComparison.Ordinal) >= 0
+                             || cur.IndexOf("狼语输入法 外观", StringComparison.Ordinal) >= 0;
+                    if (!ours && cur.IndexOf("style/color_scheme:", StringComparison.Ordinal) >= 0)
+                    {
+                        // 用户自己挑过皮肤（雾凇、上游配色等），不抢他的选择
+                        return "检测到你自己设过的候选窗配色，已保留没动；想换成狼语的六套皮肤，到工作台“皮肤”页点一下";
+                    }
+
+                    string bak = dst + ".bak-langyu-" + DateTime.Now.ToString("yyyyMMddHHmmss");
+                    try { File.Copy(dst, bak, true); } catch { }
+                    File.WriteAllText(dst, body, new UTF8Encoding(false));
+                    return "候选窗外观已更新（旧配置备份为 " + Path.GetFileName(bak) + "）";
+                }
+
+                File.WriteAllText(dst, body, new UTF8Encoding(false));
+                return "已装好狼语的候选窗外观，打字就是这个样子";
+            }
+            catch (Exception ex) { return "候选窗外观没铺上：" + ex.Message; }
+        }
+
+        static string NormalizeSkin(string s)
+        {
+            if (s == null) return "";
+            return s.Replace("\r", "").Replace("\n", "").Trim();
+        }
+
+        /// <summary>卸载时还原用户的候选窗配置；只处理我们自己写进去的那份。</summary>
+        static void RestoreSkin(List<string> notes)
+        {
+            try
+            {
+                string rimeDir = Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Rime");
+                string dst = Path.Combine(rimeDir, "weasel.custom.yaml");
+                if (!File.Exists(dst)) return;
+                string cur = File.ReadAllText(dst, Encoding.UTF8);
+                if (cur.IndexOf("狼语输入法 外观", StringComparison.Ordinal) < 0) return;   // 用户自己的，不动
+
+                string[] baks = Directory.GetFiles(rimeDir, "weasel.custom.yaml.bak-langyu-*");
+                if (baks.Length > 0)
+                {
+                    Array.Sort(baks, StringComparer.Ordinal);
+                    string last = baks[baks.Length - 1];
+                    File.Copy(last, dst, true);
+                    try { File.Delete(last); } catch { }
+                    notes.Add("已还原你原来的候选窗配置");
+                }
+                else
+                {
+                    File.Delete(dst);
+                }
+            }
+            catch { }
         }
 
         static bool ImportReg(string templatePath, string installDir, string imeDir, out string err)
