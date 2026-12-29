@@ -2955,6 +2955,7 @@ namespace LangYu
             if (cmd == "saveKeys")
             {
                 var ps = arg.Split('|');
+                bool baseRejected = false;
                 // 新格式：provider|appid|apiKey|apiSecret|aiBase|aiModel|aiKey
                 if (ps.Length >= 7)
                 {
@@ -2962,7 +2963,10 @@ namespace LangYu
                     app.Cfg.AppId = ps[1].Trim();
                     app.Cfg.ApiKey = ps[2].Trim();
                     app.Cfg.ApiSecret = ps[3].Trim();
-                    app.Cfg.OpenAiBase = ps[4].Trim();
+                    // 只认 https，或本机回环 http；其余一律回退默认，避免密钥跟着明文 HTTP 走
+                    string nb = Config.CheckBase(ps[4].Trim());
+                    if (nb.Length == 0) { app.Cfg.OpenAiBase = Config.DefaultBase; baseRejected = true; }
+                    else app.Cfg.OpenAiBase = nb;
                     app.Cfg.OpenAiModel = ps[5].Trim();
                     app.Cfg.OpenAiKey = ps[6].Trim();
                 }
@@ -2976,7 +2980,8 @@ namespace LangYu
                 else { ToastJs("密钥没填全"); return; }
                 app.Cfg.Save();
                 PushState();
-                ToastJs(app.Cfg.KeysReady ? "已保存，按快捷键说一句试试" : "还没填全：按当前引擎把对应几项填齐");
+                if (baseRejected) ToastJs("接口地址只接受 https:// 或本机回环地址，已回退默认");
+                else ToastJs(app.Cfg.KeysReady ? "已保存，按快捷键说一句试试" : "还没填全：按当前引擎把对应几项填齐");
                 return;
             }
             if (cmd == "openXF" || cmd == "openDoc")
