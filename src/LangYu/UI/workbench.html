@@ -526,7 +526,7 @@
     </nav>
     <div class="side-foot">
       <div><span class="dot-live"></span><span id="trayState">在托盘运行中</span></div>
-      <div style="margin-top:6px">v1.5.8 · 讯飞听写 V2.0</div>
+      <div style="margin-top:6px">v1.5.9 · 讯飞听写 V2.0</div>
     </div>
   </aside>
 
@@ -841,7 +841,7 @@
           <div class="card row">
             <div class="rl">
               <div class="rt">关于 狼语输入法</div>
-              <div class="rs">v1.5.8 · 基于 小狼毫 / Weasel（Rime）改造 · GNU GPL v3 授权，不提供担保<br>
+              <div class="rs">v1.5.9 · 基于 小狼毫 / Weasel（Rime）改造 · GNU GPL v3 授权，不提供担保<br>
                 <span id="engineLine">引擎：讯飞 语音听写大模型（中英）V2.0 · 约 0.0014 元/次</span></div>
             </div>
             <div class="linkbar">
@@ -882,13 +882,13 @@ function hkLabel(k){
 function hkIsFamily(k){ return /^(Alt|Ctrl|Shift|Win)$/i.test(k||""); }
 const S = {recording:false, stopping:false, rms:0, hotkey:"右Alt", hkmode:"tap", output:"input",
            autostart:true, today:0, hotwords:"", history:[],
-           skin:"langyu_aurora", pagesize:10, paging:"punct", fuzzy:false};
+           skin:"langyu_steel", pagesize:10, paging:"punct", fuzzy:false};
 
 function send(c){ try{ chrome.webview.postMessage(c); }catch(e){} }
 
 /* ---------- 皮肤 ---------- */
 const SKINS = [
-  {id:"langyu_aurora", name:"极简白", note:"白卡片 · 墨字 · 品牌蓝", tag:"默认",
+  {id:"langyu_aurora", name:"极简白", note:"白卡片 · 墨字 · 品牌蓝", tag:"",
    back:"#FFFFFF", fg:"#1C1C1E", sub:"#C7C7CC", hi:"#4D6BFE", hifg:"#FFFFFF",
    accent:"#4D6BFE", accent2:"#3A58EE", soft:"#EDF1FF", btn1:"#5B7BFF", btn2:"#3C57E8",
    hero:["#0D1122","#161C36","#1E2748"]},
@@ -904,14 +904,22 @@ const SKINS = [
    back:"#F4FAF6", fg:"#14271E", sub:"#B6C8BE", hi:"#1F8A5B", hifg:"#FFFFFF",
    accent:"#1F8A5B", accent2:"#177049", soft:"#E6F5EE", btn1:"#26A06B", btn2:"#17804F",
    hero:["#07160F","#0C2117","#12301F"]},
-  {id:"langyu_steel", name:"钢青", note:"冷灰底 · 钢蓝字 · 石墨", tag:"",
+  {id:"langyu_steel", name:"钢青", note:"冷灰底 · 钢蓝字 · 石墨", tag:"默认",
    back:"#EDF1F6", fg:"#1B2430", sub:"#B3BDC9", hi:"#37536B", hifg:"#FFFFFF",
    accent:"#37536B", accent2:"#2C4459", soft:"#E7ECF2", btn1:"#44637E", btn2:"#31495E",
    hero:["#0C1219","#131C25","#1B2833"]},
   {id:"langyu_ink", name:"墨夜", note:"纯黑底 · 亮白字 · 冰蓝", tag:"",
    back:"#000000", fg:"#F5F7FA", sub:"#4A5058", hi:"#2B6BFF", hifg:"#FFFFFF",
    accent:"#4D8DFF", accent2:"#2B6BFF", soft:"#E9F1FF", btn1:"#5B95FF", btn2:"#2B6BFF",
-   hero:["#000000","#05070B","#0A0F16"]}
+   hero:["#000000","#05070B","#0A0F16"]},
+  {id:"dsh_day", name:"晨光", note:"白卡片 · 灰阶 · 品牌蓝胶囊", tag:"",
+   back:"#FFFFFF", fg:"#1C1C1E", sub:"#C7C7CC", hi:"#4D6BFE", hifg:"#FFFFFF",
+   accent:"#4D6BFE", accent2:"#3A58EE", soft:"#EDF1FF", btn1:"#5B7BFF", btn2:"#3C57E8",
+   hero:["#0D1122","#161C36","#1E2748"]},
+  {id:"dsh_night", name:"夜阑", note:"深色卡片 · 冷白字 · 电光蓝", tag:"",
+   back:"#1C1C1E", fg:"#F2F2F7", sub:"#5A5A5E", hi:"#5B76FF", hifg:"#FFFFFF",
+   accent:"#5B76FF", accent2:"#4463F0", soft:"#E8EFFC", btn1:"#5B76FF", btn2:"#3D5AEE",
+   hero:["#08080A","#101012","#17171A"]}
 ];
 function applySkin(id){
   const s = SKINS.find(x=>x.id===id) || SKINS[0];
@@ -1214,7 +1222,8 @@ document.getElementById("btnSaveKey").addEventListener("click",()=>{
       return;
     }
   }
-  send("saveKeys|" + [prov, a, k, s, ab || "https://api.openai.com/v1", am || "gpt-4o-transcribe", ak].join("|"));
+  // 每个字段单独编码：密钥里可能带 | 或 %，直接拼会把后端的分段切错
+  send("saveKeys|" + [prov, a, k, s, ab || "https://api.openai.com/v1", am || "gpt-4o-transcribe", ak].map(encodeURIComponent).join("|"));
   provTouched = false;
   document.getElementById("kApp").value = ""; document.getElementById("kKey").value = ""; document.getElementById("kSec").value = "";
   document.getElementById("aKey").value = "";

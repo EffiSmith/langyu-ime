@@ -84,7 +84,17 @@ namespace LangYu
                 "0x000000F2", "0xFFFFFF1A", "0x00000080",
                 "0xF5F7FAFF", "0x7A828EFF", "0x4A5058FF",
                 "0x00000000", "0xF5F7FAFF",
-                "0x2B6BFFFF", "0xFFFFFFFF", "0xE4EEFFFF", "0xD6E4FFFF")
+                "0x2B6BFFFF", "0xFFFFFFFF", "0xE4EEFFFF", "0xD6E4FFFF"),
+            new SkinDef("dsh_day", "晨光", "白卡片 · 灰阶 · 品牌蓝胶囊",
+                "0xFFFFFFF5", "0x00000012", "0x0000001A",
+                "0x1C1C1EFF", "0x8E8E93FF", "0xC7C7CCFF",
+                "0x00000000", "0x1C1C1EFF",
+                "0x4D6BFEFF", "0xFFFFFFFF", "0xE8ECFFFF", "0xD7DEFFFF"),
+            new SkinDef("dsh_night", "夜阑", "深色卡片 · 冷白字 · 电光蓝",
+                "0x1C1C1EF2", "0xFFFFFF1A", "0x00000059",
+                "0xF2F2F7FF", "0x8E8E93FF", "0x5A5A5EFF",
+                "0x00000000", "0xF2F2F7FF",
+                "0x5B76FFFF", "0xFFFFFFFF", "0xE8ECFFFF", "0xD7DEFFFF")
         });
 
         public static SkinDef Skin(string id)
@@ -290,7 +300,7 @@ namespace LangYu
                 string v = m.Groups[1].Value.Trim();
                 if (Skin(v) != null) return v;
             }
-            return "langyu_aurora";
+            return "langyu_steel";   // 出厂默认，与 assets/skin 里的 style/color_scheme 保持一致
         }
 
         public static void ApplySkin(string id)

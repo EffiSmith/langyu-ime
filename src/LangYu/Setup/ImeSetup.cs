@@ -19,6 +19,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace LangYuSetup
 {
@@ -485,15 +486,59 @@ namespace LangYuSetup
             catch (Exception ex) { err = ex.Message; return false; }
         }
 
-        /// <summary>关掉上游 WeaselServer 里的 WinSparkle 自动检查更新（它默认会周期访问 http 的 appcast）。</summary>
+        /// <summary>
+        /// 关掉上游 WeaselServer 里的 WinSparkle 自动检查更新。
+        /// WinSparkle 0.9.2 只认 REG_SZ 的 CheckForUpdates（settings.cpp 里读了类型不是 REG_SZ 就 return 0），
+        /// 写别的名字或写 DWORD 等于没写；值不存在时它还会在第二次启动弹「是否检查更新」的授权框。
+        /// </summary>
         static void CloseUpdateCheck()
         {
             try
             {
                 using (var k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(@"Software\Rime\Weasel\Updates"))
                 {
-                    if (k != null) k.SetValue("check_update", 0, Microsoft.Win32.RegistryValueKind.DWord);
+                    if (k != null)
+                    {
+                        k.SetValue("CheckForUpdates", "0", Microsoft.Win32.RegistryValueKind.String);
+                        // v1.5.8 误写的那个 DWORD，顺手清掉，免得留在注册表里误导排查
+                        try { k.DeleteValue("check_update", false); } catch { }
+                    }
                 }
+            }
+            catch { }
+        }
+
+        /// <summary>
+        /// 确保上游 WeaselServer 不建托盘图标。
+        /// 那个托盘右键菜单（输入法设定 / 用户词典管理 / 用户资料同步 / 帮助文档 / 参加讨论 /
+        /// 检查新版本 / 退出算法服务）整块都是上游程序自己的，在狼语里没有一项能用，
+        /// 其中「检查新版本」「参加讨论」还会把用户带去上游站点。
+        /// 用户那份 custom 里 style/display_tray_icon 一项就能关掉它，这里只动这一行，其余原样保留。
+        /// </summary>
+        static void EnsureTrayHidden()
+        {
+            try
+            {
+                string rimeDir = Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Rime");
+                if (!Directory.Exists(rimeDir)) return;
+                string dst = Path.Combine(rimeDir, "weasel.custom.yaml");
+                if (!File.Exists(dst)) return;
+
+                string cur = File.ReadAllText(dst, Encoding.UTF8);
+                Match m = Regex.Match(cur, @"(?m)^[ \t]*style/display_tray_icon:[^\r\n]*");
+                string next;
+                if (m.Success)
+                {
+                    if (m.Value.IndexOf("false", StringComparison.OrdinalIgnoreCase) >= 0) return;   // 已经是关的
+                    next = cur.Substring(0, m.Index) + "  style/display_tray_icon: false"
+                         + cur.Substring(m.Index + m.Length);
+                }
+                else
+                {
+                    next = cur + (cur.EndsWith("\n") ? "" : "\r\n") + "  style/display_tray_icon: false\r\n";
+                }
+                File.WriteAllText(dst, next, new UTF8Encoding(false));
             }
             catch { }
         }
@@ -588,24 +633,28 @@ namespace LangYuSetup
                 if (File.Exists(dst))
                 {
                     string cur = File.ReadAllText(dst, Encoding.UTF8);
-                    if (NormalizeSkin(cur) == NormalizeSkin(body)) return null;   // 已经是这一版外观
+                    if (NormalizeSkin(cur) == NormalizeSkin(body)) { EnsureTrayHidden(); return null; }   // 已经是这一版外观
 
                     // 里面已经有 langyu_ 的配色，说明是我们铺过的旧版，直接升级
                     bool ours = cur.IndexOf("preset_color_schemes/langyu_", StringComparison.Ordinal) >= 0
                              || cur.IndexOf("狼语输入法 外观", StringComparison.Ordinal) >= 0;
                     if (!ours && cur.IndexOf("style/color_scheme:", StringComparison.Ordinal) >= 0)
                     {
-                        // 用户自己挑过皮肤（雾凇、上游配色等），不抢他的选择
-                        return "检测到你自己设过的候选窗配色，已保留没动；想换成狼语的六套皮肤，到工作台“皮肤”页点一下";
+                        // 用户自己挑过皮肤（雾凇、上游配色等），配色不抢他的选择，
+                        // 但上游那个托盘必须关掉——否则右键又弹出「检查新版本 / 参加讨论」
+                        EnsureTrayHidden();
+                        return "检测到你自己设过的候选窗配色，已保留没动；想换成狼语的八套皮肤，到工作台“皮肤”页点一下";
                     }
 
                     string bak = dst + ".bak-langyu-" + DateTime.Now.ToString("yyyyMMddHHmmss");
                     try { File.Copy(dst, bak, true); } catch { }
                     File.WriteAllText(dst, body, new UTF8Encoding(false));
+                    EnsureTrayHidden();
                     return "候选窗外观已更新（旧配置备份为 " + Path.GetFileName(bak) + "）";
                 }
 
                 File.WriteAllText(dst, body, new UTF8Encoding(false));
+                EnsureTrayHidden();
                 return "已装好狼语的候选窗外观，打字就是这个样子";
             }
             catch (Exception ex) { return "候选窗外观没铺上：" + ex.Message; }
@@ -629,7 +678,10 @@ namespace LangYuSetup
                 string cur = File.ReadAllText(dst, Encoding.UTF8);
                 if (cur.IndexOf("狼语输入法 外观", StringComparison.Ordinal) < 0) return;   // 用户自己的，不动
 
-                string[] baks = Directory.GetFiles(rimeDir, "weasel.custom.yaml.bak-langyu-*");
+                // 两种备份都要认：ImeBridge 写的 .bak-langyu（只一份），
+                // DeploySkin 覆盖前写的 .bak-langyu-<yyyyMMddHHmmss>。
+                // 排序后取最后一个 —— 时间戳格式天然按字典序递增，拿到的就是最近一次的原件。
+                string[] baks = Directory.GetFiles(rimeDir, "weasel.custom.yaml.bak-langyu*");
                 if (baks.Length > 0)
                 {
                     Array.Sort(baks, StringComparer.Ordinal);

@@ -1,12 +1,25 @@
 # NOTICE — 狼语输入法 (LangYu)
 
-**版本**：v1.5.8
+**版本**：v1.5.9
 **版权**：Copyright (C) 2026 EffiSmith
 **许可**：GNU General Public License v3.0（全文见 `LICENSE`）
 
 ---
 
-## 〇、v1.5.8 修了什么（升级覆盖与若干遗留项）
+## 〇、v1.5.9 修了什么（托盘菜单、更新入口、皮肤与文档）
+
+| 问题 | 原因 | 现在的做法 |
+| --- | --- | --- |
+| 右键输入法图标会弹出上游那套菜单（输入法设定 / 用户词典管理 / 用户资料同步 / 帮助文档 / 参加讨论 / 检查新版本 / 退出算法服务） | 关托盘的 `style/display_tray_icon: false` 只写在出厂皮肤里，老用户的 `weasel.custom.yaml` 里仍是 `true`，升级也不会改到 | 安装时单独校一遍这一行：不论用户有没有换过配色，都保证它是 `false`；只动这一行，其余 style 设置原样保留 |
+| "检查新版本"通向的是上游更新服务器 | 那是上游 WinSparkle 的入口 | 关掉上游自动检查；狼语托盘换成"检查新版本"→ 打开 GitHub 发布页，后台不发起任何请求 |
+| 关更新的开关写错名字和类型，等于没关 | WinSparkle 0.9.2 只认 REG_SZ 的 `CheckForUpdates`，DWORD 或别的名字都读不到；值不存在时它第二次启动还会弹授权框 | 改写 `CheckForUpdates`（字符串）为 `0`，并清掉 v1.5.8 误写的 `check_update` |
+| 工作台只有 6 张皮肤卡片，实际有 8 套 | `dsh_day` / `dsh_night` 没进程序内的皮肤表，点了不生效、选中态也标不出来；"默认"标记还挂在不是默认的那套上 | 皮肤表补齐 8 套，"默认"改挂在实际默认的钢青 |
+| 卸载不会还原工作台里改过的用户配置 | 还原只认安装时写的时间戳备份，不认工作台写的 `.bak-langyu` | 两种备份都认，取最近一份 |
+| 密钥里带竖线时保存错位 | 前后端直接用竖线拼接分段 | 每个字段单独 URL 编码，后端先解码再校验 |
+| 明文密钥升级加密失败时没有任何提示 | 迁移路径没走提示 | 加密接口不可用就记一条，保存后在工作台提示 |
+| 文档与实现对不上 | — | 版本号统一 v1.5.9；雾凇词库、OpenAI 等待上限、更新开关三处口径改正 |
+
+## 〇-1、v1.5.8 修了什么（升级覆盖与若干遗留项）
 
 | 问题 | 原因 | 现在的做法 |
 | --- | --- | --- |
@@ -14,8 +27,8 @@
 | 改写 `System32\weasel.dll` 失败、安装中断 | 改名失败后异常被吞，紧接着直接覆盖同一个被占用的文件，必然抛 IOException | 改名失败先重试 5 次；仍不行就登记成重启后替换（`MoveFileEx` 延迟替换），安装不再中断，并明确提示"重启后生效" |
 | 备份目录里存的是狼语自己的 DLL，小狼毫原件丢失 | 备份只看"备份文件是否存在"，第二次安装起就把已替换过的文件当原件存 | 备份前先比对目标与源文件体积，认得出是自己的就不备份 |
 | 卸载提示"已删除"但其实没删掉 | `File.Move` 失败被吞，随后无条件记"已删除" | 只按文件是否真的消失来记录；仍在就登记重启后删除并如实说明 |
-| OpenAI 引擎长句一律"识别出错" | 两种引擎共用 9 秒等待，而 OpenAI 是整段上传 | 按音频时长给预算：30 秒 + 每分钟音频 1 分钟，上限 150 秒 |
-| 上游 WeaselServer 可能联网检查更新 | 随包的上游二进制自带 WinSparkle，默认周期访问 http 的 appcast | 安装时写 `HKCU\Software\Rime\Weasel\Updates\check_update=0` 关掉自动检查 |
+| OpenAI 引擎长句一律"识别出错" | 两种引擎共用 9 秒等待，而 OpenAI 是整段上传 | 按音频时长给预算：30 秒 + 音频时长，最长约 88 秒（录音本身有 58 秒上限） |
+| 上游 WeaselServer 可能联网检查更新 | 随包的上游二进制自带 WinSparkle，默认周期访问 http 的 appcast | 安装时写注册表关掉自动检查（当时的写法并不生效，v1.5.9 已改为 REG_SZ 的 `CheckForUpdates`） |
 | 密钥加密失败时静默明文落盘 | `Protect` 的异常被吞 | 保存后在工作台直接提示"密钥没能加密保存" |
 | 改用户 Rime 配置不留底 | 直接覆盖 | 首次改写前留 `*.bak-langyu` 原件，只留一份 |
 | 自动上屏会打断用户正按着的 Ctrl/Shift | 对所有修饰键盲发 KEYUP | 只放开此刻真的按住的键 |
@@ -73,7 +86,7 @@
 | `WeaselDeployer.console.exe` | 1 200 128 | 1 200 128 | **未改动**，上游原版，仅用作 `/deploy` 命令行部署器（用户看不到其界面） |
 | `WeaselDeployer.exe` | — | 39 424 | **非上游文件**，狼语自写的桩程序，双击时打开狼语工作台；源码见 `src/LangYu/Tools/WeaselDeployerStub.cs` |
 | `rime.dll`（Rime 引擎本体）、`WinSparkle.dll`、`WeaselLanguageProfile.ps1`、`dpi.txt`、`README.txt`、`start_service.bat`、`stop_service.bat` | — | 原样 | 未改动 |
-| `data\`（上游 55 个文件，14.3 MB） | — | 原样 + 本项目方案 | Rime 上游输入方案与词典原样随包；另新增 `langyu_pinyin.schema.yaml` 并把 `default.yaml` 的 `schema_list` 收敛到它 |
+| `data\`（上游 54 个文件，14.3 MB） | — | 原样 + 本项目方案 | Rime 上游输入方案与词典原样随包；另新增 `langyu_pinyin.schema.yaml` 并把 `default.yaml` 的 `schema_list` 收敛到它 |
 | `data\cn_dicts\`（4 个文件，约 27 MB） | — | **非上游文件** | 通用拼音字表与词库（`8105` / `base` / `ext` / `others`），取自雾凇拼音 rime-ice，按 GPLv3 随包；`data\langyu.dict.yaml` 是本项目新写的词库总表，把这些表挂到 `langyu_pinyin` 方案下。**不随腾讯词库**（`tencent` 系列约 32 MB），也不随任何个人业务词库 |
 
 **不再随包的上游文件**：`WeaselSetup.exe`（上游设置程序，本产品用自己的工作台替代）、`uninstall.exe`（上游 NSIS 卸载器，本产品有自己的卸载程序）。
@@ -90,11 +103,11 @@ GPLv3 要求分发可执行文件时一并提供对应源码（Corresponding Sou
 | --- | --- |
 | 1. 本项目源码 | 全部 C# 源码、HTML 界面、构建脚本、`weasel-patch\` 补丁脚本、`LICENSE`、本 `NOTICE.md` |
 | 2. 上游 0.18.0 源码 | <https://github.com/rime/weasel/tree/0.18.0> |
-| 3. 上游原始文件 | 源码包 `weasel-patch\pristine\` 内：4 个待改造的二进制、`rime.dll` / `WinSparkle.dll` 等原样件、`LICENSE.txt`，以及整套 `data\` 词库（55 个文件，14.3 MB）。用于逐字节比对、作为补丁输入，也保证评审者不装官方小狼毫就能把安装包重建出来 |
+| 3. 上游原始文件 | 源码包 `weasel-patch\pristine\` 内：4 个待改造的二进制、`rime.dll` / `WinSparkle.dll` 等原样件、`LICENSE.txt`，以及整套 `data\` 词库（54 个文件，14.3 MB）。用于逐字节比对、作为补丁输入，也保证评审者不装官方小狼毫就能把安装包重建出来 |
 
 获取方式：
 
-- **随安装包同目录提供**：`langyu-src-v1.5.8.zip`
+- **随安装包同目录提供**：`langyu-src-v1.5.9.zip`
 - **公开仓库**：`https://atomgit.com/gcw_8Mf8PeHV/langyu-ime`
 - 构建步骤见 `docs/构建说明.md` 与 `weasel-patch/README.md`
 
@@ -122,7 +135,7 @@ GPLv3 要求分发可执行文件时一并提供对应源码（Corresponding Sou
 
 雾凇拼音（`https://github.com/iDvel/rime-ice`，GNU GPL v3）是 Rime 生态中广受欢迎的输入方案。
 
-**本程序不随包分发雾凇拼音的方案文件或词库。** 随包的是 Rime 官方朙月拼音等词典与 `essay.txt` 词频表，出厂也不预置任何行业短语与热词（均为空，由使用者自行填写）。若使用者已在自己的小狼毫中安装雾凇拼音，狼语输入法会以 Rime 生态的常规方式与之配合，不修改其方案文件。
+**随包分发的是雾凇拼音（rime-ice）的通用词库，不随包分发它的方案文件。** 具体是 `data\cn_dicts\` 下的 4 个词库（`8105` / `base` / `ext` / `others`，约 27 MB），全部取自上游原样文件、逐字节未改，通过本项目新写的 `data\langyu.dict.yaml` 挂到 `langyu_pinyin` 方案下；上游的 `rime_ice.schema.yaml` 等方案文件不在包内。其余随包的是 Rime 官方朙月拼音等词典与 `essay.txt` 词频表，出厂也不预置任何行业短语与热词（均为空，由使用者自行填写）。若使用者已在自己的小狼毫中安装雾凇拼音，狼语输入法会以 Rime 生态的常规方式与之配合，不修改其方案文件。
 
 ## 五、与已装小狼毫的关系
 

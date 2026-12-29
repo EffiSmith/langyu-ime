@@ -269,9 +269,17 @@ namespace LangYu
                 }
             }
             // 旧版把密钥明文写在 config.ini 里：读到就顺手改写成 DPAPI 加密版
-            if (legacyPlain && Secrets.Available)
+            if (legacyPlain)
             {
-                try { c.Save(); Paths.Log("配置里的明文密钥已升级为加密存储"); } catch { }
+                if (Secrets.Available)
+                {
+                    try { c.Save(); Paths.Log("配置里的明文密钥已升级为加密存储"); } catch { }
+                }
+                else if (Secrets.LastProblem == null)
+                {
+                    // 加密接口用不了 → 明文只能继续留着，但得让用户知道
+                    Secrets.LastProblem = "配置里的密钥还是明文（系统加密接口不可用，没能升级成加密存储）";
+                }
             }
             return c;
         }

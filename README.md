@@ -54,7 +54,7 @@
 4. 热键可在「设置」里改成别的键，也可设为"Alt 左右都行"
 
 > 密钥只写在本机 `%APPDATA%\狼语输入法\config.ini`，不随安装包分发，不上传任何服务器。
-> 你说话时的音频只发给你自己填的那家语音服务商。另外，随包的上游输入法服务（WeaselServer）本身带一个更新检查组件，安装时已把它的自动检查关掉（`HKCU\Software\Rime\Weasel\Updates` 下 `check_update=0`）。
+> 你说话时的音频只发给你自己填的那家语音服务商。另外，随包的上游输入法服务（WeaselServer）本身带一个更新检查组件，安装时已把它的自动检查关死（`HKCU\Software\Rime\Weasel\Updates` 下 `CheckForUpdates` 字符串值设为 `0`；这是 WinSparkle 唯一认的值名和类型）。上游那个托盘图标也一并关掉了，右键不会再弹出「输入法设定 / 参加讨论 / 检查新版本」那一套；狼语自己的托盘里也有「检查新版本」，它只打开 GitHub 发布页，后台不发任何请求。
 
 ---
 
@@ -144,7 +144,7 @@ weasel-patch/              上游二进制补丁脚本与 pristine 原件
 | 新增部分 | 语音输入（双引擎）、文本管线、场合感知、Rime 配置桥接、单文件安装器 |
 | 分发边界 | 随包分发**改造过的上游 Weasel 二进制组件**（含 `rime.dll` 引擎、`WinSparkle.dll`、托盘服务进程与词库）；改造方法与对应源码全部公开在 `weasel-patch\` |
 
-按 GPLv3 要求，本项目的完整对应源码随二进制一同提供（`langyu-src-v1.5.8.zip` 与公开仓库 <https://atomgit.com/gcw_8Mf8PeHV/langyu-ime>），步骤见 [docs/构建说明.md](docs/构建说明.md)。完整声明见 [NOTICE.md](NOTICE.md)，许可全文见 [LICENSE](LICENSE)。
+按 GPLv3 要求，本项目的完整对应源码随二进制一同提供（`langyu-src-v1.5.9.zip` 与公开仓库 <https://atomgit.com/gcw_8Mf8PeHV/langyu-ime>），步骤见 [docs/构建说明.md](docs/构建说明.md)。完整声明见 [NOTICE.md](NOTICE.md)，许可全文见 [LICENSE](LICENSE)。
 
 可复现性说明（别把它理解成“安装包能逐字节复现”）：
 

@@ -1645,6 +1645,19 @@ namespace LangYu
                 th.Start();
             };
             menu.Items.Add(deployItem);
+            // 版本更新接 GitHub 发布页：上游 WinSparkle 的自动检查已经关死，
+            // 狼语自己的更新入口只打开链接，不在后台发起任何请求。
+            var updItem = new ToolStripMenuItem("检查新版本");
+            updItem.Click += delegate
+            {
+                try { Process.Start("https://github.com/EffiSmith/langyu-ime/releases"); }
+                catch
+                {
+                    try { tray.ShowBalloonTip(2000, "狼语输入法", "没能打开浏览器，手动访问 https://github.com/EffiSmith/langyu-ime/releases", ToolTipIcon.Info); }
+                    catch { }
+                }
+            };
+            menu.Items.Add(updItem);
             var hot = new ToolStripMenuItem("编辑热词");
             hot.Click += delegate { OpenConfig(); };
             menu.Items.Add(hot);
@@ -2990,8 +3003,13 @@ namespace LangYu
             if (cmd == "saveKeys")
             {
                 var ps = arg.Split('|');
-                // 密钥里本来就可能带 |（某些中转服务发的 key 是 base64 变体）。
-                // 最后一段是 aiKey，多出来的段全部并回去，避免整排字段错位。
+                // 前端逐字段做了 URL 编码（密钥里可能带 | 或 %），这里先还原再校验。
+                for (int i = 0; i < ps.Length; i++)
+                {
+                    try { ps[i] = Uri.UnescapeDataString(ps[i]); } catch { }
+                }
+                // 兼容还没编码的老写法：密钥里本来就可能带 |（某些中转服务发的 key 是 base64 变体），
+                // 多出来的段全部并回最后一段（aiKey），避免整排字段错位。
                 if (ps.Length > 7)
                 {
                     ps = new string[] { ps[0], ps[1], ps[2], ps[3], ps[4], ps[5], string.Join("|", ps, 6, ps.Length - 6) };

@@ -598,7 +598,7 @@ namespace LangYuSetup
             lTitle.SetBounds(96, 30, 300, 34);
 
             var ver = new Label();
-            ver.Text = "v1.5.8 · GNU GPL v3";
+            ver.Text = "v1.5.9 · GNU GPL v3";
             ver.Font = new Font("Microsoft YaHei UI", 8.5F);
             ver.ForeColor = Color.FromArgb(152, 160, 176);
             ver.BackColor = Color.Transparent;
