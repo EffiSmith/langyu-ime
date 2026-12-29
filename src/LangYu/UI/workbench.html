@@ -1,0 +1,1384 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>狼语输入法</title>
+<style>
+  /* ============================================================
+     狼语输入法 · 工作台设计系统
+     原则：一套色阶、一套圆角、一套控件高度、一套间距网格。
+     —— 只允许 4 档圆角、3 档控件高度、7 档字号、3 档阴影。
+     ============================================================ */
+  :root{
+    /* 中性色阶（唯一一层灰，别的灰度都从这里取） */
+    --n-0:#FFFFFF; --n-25:#FBFCFE; --n-50:#F5F7FB; --n-100:#EFF2F8; --n-150:#E8EDF5;
+    --n-200:#DCE2ED; --n-300:#C3CBDA; --n-400:#98A2B5; --n-500:#78829A;
+    --n-600:#5A6478; --n-700:#3E4759; --n-800:#252D3D; --n-900:#0E1424;
+
+    /* 品牌色（单一主色，不用渐变去撑场面） */
+    --brand:#4D6BFE; --brand-h:#3A58EE; --brand-p:#2D45D6;
+    --brand-50:#EEF2FF; --brand-100:#DEE5FF; --brand-200:#C2CFFF;
+
+    /* 语义色（只用在这四种场合） */
+    --ok:#0E9F6E;  --ok-bg:#E9F8F2;  --ok-bd:#BFE9D9;
+    --warn:#A9690B; --warn-bg:#FEF8ED; --warn-bd:#F4E1C2;
+    --err:#D33B47; --err-bg:#FDEDEF; --err-bd:#F8CDD2;
+
+    /* 语义别名（保持与旧类名兼容） */
+    --bg:var(--n-50); --card:var(--n-0); --line:var(--n-150); --line-2:var(--n-200);
+    --ink:var(--n-900); --ink2:var(--n-600); --ink3:var(--n-400);
+    --blue:var(--brand); --blue-d:var(--brand-h); --blue-soft:var(--brand-50);
+    --green:var(--ok); --amber:var(--warn); --red:var(--err);
+    --btn1:var(--brand); --btn2:var(--brand-h);
+    --hero1:#0B1020; --hero2:#121932; --hero3:#1A2342;
+
+    /* 圆角：只有 4 档 */
+    --r-s:8px; --r-m:12px; --r-l:18px; --r-xl:22px; --r-full:999px;
+
+    /* 控件高度：只有 3 档 */
+    --h-s:32px; --h-m:40px; --h-l:46px;
+
+    /* 字号：只有 7 档 */
+    --t-xs:11px; --t-s:12px; --t-m:13px; --t-ml:14px; --t-l:15px; --t-xl:18px; --t-2xl:22px; --t-3xl:28px;
+
+    /* 阴影：只有 3 档 */
+    --sh-1:0 1px 2px rgba(14,20,36,.05);
+    --sh-2:0 1px 2px rgba(14,20,36,.04), 0 10px 26px -20px rgba(14,20,36,.30);
+    --sh-3:0 10px 34px -14px rgba(14,20,36,.24);
+    --shadow:var(--sh-2);
+
+    /* 间距网格 */
+    --s1:4px; --s2:8px; --s3:12px; --s4:16px; --s6:24px; --s8:32px; --s12:48px;
+  }
+
+  *{box-sizing:border-box; -webkit-user-select:none; user-select:none;}
+  html,body{height:100%;margin:0;}
+  body{
+    font-family:system-ui,-apple-system,"Segoe UI","Microsoft YaHei UI","Microsoft YaHei","PingFang SC",sans-serif;
+    color:var(--ink); background:var(--bg); overflow:hidden;
+    font-size:var(--t-m); line-height:1.5; -webkit-font-smoothing:antialiased;
+    font-variant-numeric:tabular-nums;
+  }
+  .app{display:flex;height:100vh;}
+
+  /* 全站统一滚动条：细轨 + 圆头，鼠标悬停才变深 */
+  *::-webkit-scrollbar{width:10px;height:10px;}
+  *::-webkit-scrollbar-track{background:transparent;}
+  *::-webkit-scrollbar-thumb{
+    background:var(--n-200);border-radius:var(--r-full);
+    border:3px solid transparent;background-clip:padding-box;
+  }
+  *::-webkit-scrollbar-thumb:hover{background:var(--n-300);background-clip:padding-box;border:3px solid transparent;}
+
+  /* ---------------- 侧栏 ---------------- */
+  .side{
+    width:216px;flex:0 0 216px;background:var(--card);border-right:1px solid var(--line);
+    display:flex;flex-direction:column;padding:0 var(--s3);
+  }
+  .brand{height:72px;display:flex;align-items:center;gap:var(--s3);padding:0 var(--s1);}
+  .logo{
+    width:34px;height:34px;border-radius:11px;display:grid;place-items:center;
+    background:var(--brand);box-shadow:0 4px 12px -6px rgba(77,107,254,.8);
+  }
+  .logo svg{width:34px;height:34px;}
+  .brand-t{font-size:14px;font-weight:600;letter-spacing:.1px;line-height:1.25;}
+  .brand-s{font-size:var(--t-xs);color:var(--ink3);margin-top:1px;}
+
+  .nav{display:flex;flex-direction:column;gap:2px;margin-top:var(--s1);}
+  .nav-item{
+    display:flex;align-items:center;gap:10px;height:var(--h-m);padding:0 var(--s3);
+    border-radius:var(--r-s);color:var(--ink2);cursor:pointer;
+    transition:background .14s,color .14s;font-size:var(--t-m);
+  }
+  .nav-item svg{width:17px;height:17px;flex:0 0 17px;stroke-width:1.9;opacity:.9;}
+  .nav-item:hover{background:var(--n-50);color:var(--ink);}
+  .nav-item.on{background:var(--brand-50);color:var(--brand);font-weight:600;}
+  .nav-item.on svg{opacity:1;}
+  .side-foot{
+    margin-top:auto;padding:var(--s3) var(--s2) var(--s4);
+    font-size:var(--t-xs);color:var(--ink3);line-height:1.7;
+  }
+  .dot-live{
+    display:inline-block;width:6px;height:6px;border-radius:var(--r-full);
+    background:var(--ok);margin-right:6px;vertical-align:1px;
+  }
+
+  /* ---------------- 主区 ---------------- */
+  .main{flex:1;display:flex;flex-direction:column;min-width:0;background:var(--bg);}
+  .topbar{
+    height:52px;flex:0 0 52px;display:flex;align-items:center;justify-content:flex-end;
+    padding:0 var(--s2);gap:2px;
+  }
+  .wbtn{
+    width:34px;height:30px;border-radius:var(--r-s);display:grid;place-items:center;
+    cursor:default;color:var(--n-500);transition:background .14s,color .14s;
+  }
+  .wbtn:hover{background:var(--n-100);color:var(--ink);}
+  .wbtn.close:hover{background:var(--err-bg);color:var(--err);}
+  .wbtn svg{width:12px;height:12px;}
+
+  .pages{flex:1;overflow:hidden;padding:0 var(--s8) var(--s6);}
+  .page{display:none;height:100%;flex-direction:column;}
+  .page.on{display:flex;animation:fadeUp .2s cubic-bezier(.2,.7,.3,1);}
+  @keyframes fadeUp{from{opacity:0;transform:translateY(6px);}to{opacity:1;transform:none;}}
+
+  .head{margin:var(--s1) 0 var(--s6);}
+  .head h1{
+    font-size:var(--t-3xl);font-weight:600;letter-spacing:-.6px;
+    margin:0 0 6px;line-height:1.25;color:var(--ink);
+  }
+  .head p{margin:0;color:var(--ink3);font-size:var(--t-s);}
+
+  .card{
+    background:var(--card);border:1px solid var(--line);border-radius:var(--r-l);
+    box-shadow:var(--sh-2);
+  }
+
+  /* ---------------- Hero ---------------- */
+  .hero{
+    position:relative;overflow:hidden;border-radius:var(--r-xl);padding:var(--s6) var(--s8);
+    background:linear-gradient(150deg,var(--hero1) 0%,var(--hero2) 52%,var(--hero3) 100%);
+    color:#fff;display:flex;gap:var(--s6);align-items:center;
+    height:200px;flex:0 0 200px;box-shadow:var(--sh-3);
+  }
+  .hero::after{
+    content:"";position:absolute;right:-70px;top:-110px;width:300px;height:300px;border-radius:50%;
+    background:radial-gradient(circle,rgba(77,107,254,.42),rgba(77,107,254,0) 70%);pointer-events:none;
+  }
+  .hero::before{
+    content:"";position:absolute;left:-90px;bottom:-150px;width:260px;height:260px;border-radius:50%;
+    background:radial-gradient(circle,rgba(110,86,230,.22),rgba(110,86,230,0) 72%);pointer-events:none;
+  }
+  .hero-l{flex:1;min-width:0;position:relative;z-index:1;}
+  .status{display:flex;align-items:center;gap:var(--s2);font-size:var(--t-xs);color:rgba(255,255,255,.58);}
+  .sdot{width:7px;height:7px;border-radius:var(--r-full);background:#7B93FF;box-shadow:0 0 0 4px rgba(123,147,255,.14);}
+  .sdot.rec{background:#FF5B66;box-shadow:0 0 0 4px rgba(255,91,102,.16);animation:pulse 1.4s infinite;}
+  .sdot.busy{background:#F2A33C;box-shadow:0 0 0 4px rgba(242,163,60,.16);}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.42}}
+  .hero-t{font-size:var(--t-2xl);font-weight:600;letter-spacing:-.2px;margin:var(--s2) 0 4px;}
+  .hero-s{font-size:var(--t-s);color:rgba(255,255,255,.48);margin-bottom:var(--s2);height:18px;}
+  #wave{width:100%;height:56px;display:block;max-width:560px;}
+
+  .hero-r{position:relative;z-index:1;display:flex;flex-direction:column;align-items:flex-end;gap:var(--s3);flex:0 0 auto;}
+  .ctxpill{
+    display:flex;align-items:center;gap:7px;padding:5px var(--s3);border-radius:var(--r-full);
+    background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);
+    font-size:var(--t-xs);color:rgba(255,255,255,.72);
+  }
+  .ctxpill .ctxd{width:6px;height:6px;border-radius:var(--r-full);background:#43D98A;box-shadow:0 0 8px rgba(67,217,138,.7);flex:0 0 auto;}
+  .ctxpill.off{color:rgba(255,255,255,.4);}
+  .ctxpill.off .ctxd{background:rgba(255,255,255,.24);box-shadow:none;}
+  .keys{display:flex;gap:6px;}
+  .key{
+    min-width:38px;height:30px;padding:0 10px;border-radius:var(--r-s);
+    background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);
+    display:flex;align-items:center;justify-content:center;font-size:var(--t-xs);
+    color:#E4E9FF;box-shadow:inset 0 -1px 0 rgba(0,0,0,.3);
+  }
+  .cta{
+    height:var(--h-l);padding:0 var(--s6);border:0;border-radius:var(--r-m);cursor:pointer;
+    background:var(--brand);color:#fff;font-size:var(--t-m);font-weight:600;font-family:inherit;
+    box-shadow:0 8px 20px -12px rgba(77,107,254,.95);
+    transition:background .14s,transform .1s;
+  }
+  .cta:hover{background:var(--brand-h);}
+  .cta:active{transform:scale(.985);}
+  .cta.rec{background:var(--err);box-shadow:0 8px 20px -12px rgba(211,59,71,.95);}
+  .cta.rec:hover{background:#BE303B;}
+
+  /* ---------------- 常驻卡片布局 ---------------- */
+  .row2{display:flex;gap:var(--s4);margin-top:var(--s4);flex:0 0 auto;}
+  .row2 > .card{flex:1;padding:var(--s4) var(--s6);min-height:142px;display:flex;flex-direction:column;min-width:0;}
+  .recent{height:190px;flex:0 0 190px;margin-top:var(--s4);padding:var(--s4) var(--s4) var(--s2);display:flex;flex-direction:column;min-height:0;position:relative;}
+  .recent-list{overflow-y:auto;flex:1;min-height:0;margin-top:6px;padding-bottom:var(--s4);}
+
+  .c-t{font-size:var(--t-ml);font-weight:600;color:var(--ink);letter-spacing:-.1px;}
+  .c-s{font-size:var(--t-s);color:var(--ink3);margin-top:5px;line-height:1.65;}
+  .c-s b{color:var(--ink2);font-weight:600;}
+
+  /* 分段控件 */
+  .seg{
+    display:inline-flex;background:var(--n-100);border-radius:var(--r-m);padding:3px;gap:2px;
+    margin-top:var(--s3);width:fit-content;
+  }
+  .seg button{
+    border:0;background:transparent;font-family:inherit;font-size:var(--t-s);color:var(--ink2);
+    height:var(--h-s);padding:0 var(--s4);border-radius:9px;cursor:pointer;
+    transition:background .14s,color .14s,box-shadow .14s;
+  }
+  .seg button:hover{color:var(--ink);}
+  .seg button.on{background:var(--card);color:var(--brand);font-weight:600;box-shadow:var(--sh-1);}
+
+  .bignum{display:flex;align-items:flex-end;gap:7px;margin-top:var(--s2);}
+  .bignum b{
+    font-size:34px;line-height:1;font-weight:650;letter-spacing:-1.2px;color:var(--brand);
+    font-variant-numeric:tabular-nums;
+  }
+  .bignum span{font-size:var(--t-s);color:var(--ink3);padding-bottom:4px;}
+
+  .foot-note{
+    margin-top:auto;padding-top:var(--s2);flex:0 0 auto;
+    font-size:var(--t-xs);color:var(--ink3);line-height:1.6;
+  }
+
+  /* ---------------- 历史 ---------------- */
+  .list{flex:1;overflow:hidden;display:flex;flex-direction:column;padding:var(--s1) var(--s2);min-height:0;}
+  .list-scroll{overflow-y:auto;flex:1;padding:0 var(--s2);min-height:0;}
+  .li{
+    display:grid;grid-template-columns:72px 1fr auto;align-items:center;gap:var(--s3);
+    padding:var(--s3) var(--s3);border-radius:var(--r-s);cursor:pointer;
+    transition:background .14s;border-bottom:1px solid var(--n-50);
+  }
+  .li:last-child{border-bottom:0;}
+  .li:hover{background:var(--n-25);}
+  .li .tm{font-size:var(--t-xs);color:var(--ink3);font-variant-numeric:tabular-nums;}
+  .li .tx{
+    font-size:var(--t-m);color:var(--n-700);line-height:1.6;
+    overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  }
+  .li .cp{
+    opacity:0;font-size:var(--t-xs);color:var(--brand);background:var(--brand-50);
+    padding:5px 10px;border-radius:var(--r-s);transition:opacity .14s;white-space:nowrap;
+  }
+  .li:hover .cp{opacity:1;}
+
+  /* 空态 */
+  .empty{padding:56px 0;text-align:center;color:var(--ink3);font-size:var(--t-s);line-height:1.7;}
+  .empty .em-ico{
+    width:48px;height:48px;border-radius:var(--r-m);margin:0 auto var(--s3);
+    background:var(--n-100);display:grid;place-items:center;
+  }
+  .empty svg{width:22px;height:22px;color:var(--n-400);}
+
+  .page.scroll{overflow-y:auto;overflow-x:hidden;padding-right:var(--s1);}
+
+  /* ---------------- 词库 ---------------- */
+  .mini{font-weight:400;color:var(--ink3);font-size:var(--t-xs);margin-left:var(--s2);}
+  .mini code{
+    background:var(--n-100);padding:1px 5px;border-radius:5px;
+    font-family:Consolas,ui-monospace,monospace;color:var(--brand);font-size:var(--t-xs);
+  }
+  .kv{margin:6px 0 2px;}
+  .kv b{font-size:var(--t-l);letter-spacing:-.2px;}
+
+  .phrase-list{overflow-y:auto;max-height:226px;min-height:54px;margin:var(--s2) 0 2px;padding-right:var(--s1);}
+  .phrase-row{
+    display:grid;grid-template-columns:64px 1fr 42px;gap:var(--s3);align-items:center;
+    padding:var(--s2) var(--s2);border-bottom:1px solid var(--n-50);
+    font-size:var(--t-s);border-radius:var(--r-s);transition:background .14s;
+  }
+  .phrase-row:hover{background:var(--n-25);}
+  .phrase-row .pc{
+    font-family:Consolas,ui-monospace,monospace;font-size:var(--t-xs);color:var(--brand);
+    background:var(--brand-50);padding:3px 0;border-radius:6px;text-align:center;
+  }
+  .phrase-row .pt{color:var(--n-700);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .phrase-row .pd{opacity:0;font-size:var(--t-xs);color:var(--ink3);cursor:pointer;text-align:right;transition:opacity .14s;}
+  .phrase-row:hover .pd{opacity:1;}
+  .phrase-row .pd:hover{color:var(--err);}
+
+  .phrase-add{display:flex;gap:var(--s2);margin-top:var(--s2);}
+  .phrase-add #phCode{flex:0 0 90px;font-family:Consolas,ui-monospace,monospace;text-align:center;}
+  .phrase-add #phText{flex:1;}
+
+  /* ---------------- 统一输入框 ---------------- */
+  input[type="text"], input[type="password"], input:not([type]), textarea{
+    height:var(--h-m);border:1px solid var(--line-2);border-radius:var(--r-m);
+    padding:0 var(--s3);font-family:inherit;font-size:var(--t-m);color:var(--n-800);
+    background:var(--n-25);outline:none;transition:border-color .14s,box-shadow .14s,background .14s;
+    -webkit-user-select:text;user-select:text;
+  }
+  textarea{
+    height:140px;padding:var(--s3) var(--s4);line-height:1.85;resize:none;
+  }
+  input::placeholder, textarea::placeholder{color:var(--n-400);}
+  input:focus, textarea:focus{
+    border-color:var(--brand-200);background:var(--card);
+    box-shadow:0 0 0 3px rgba(77,107,254,.10);
+  }
+
+  /* ---------------- 按钮：只有三种 ---------------- */
+  .btn{
+    height:var(--h-m);padding:0 var(--s4);border-radius:var(--r-m);border:0;cursor:pointer;
+    font-family:inherit;font-size:var(--t-m);font-weight:600;
+    display:inline-flex;align-items:center;justify-content:center;gap:6px;
+    white-space:nowrap;flex:0 0 auto;
+    transition:background .14s,border-color .14s,transform .1s;
+  }
+  .btn:active{transform:scale(.985);}
+  .btn.primary{background:var(--brand);color:#fff;box-shadow:0 6px 16px -12px rgba(77,107,254,.95);}
+  .btn.primary:hover{background:var(--brand-h);}
+  .btn.ghost{background:var(--card);color:var(--ink2);border:1px solid var(--line-2);}
+  .btn.ghost:hover{background:var(--n-25);color:var(--ink);border-color:var(--n-300);}
+  .btn.danger{background:var(--err-bg);color:var(--err);}
+  .btn.danger:hover{background:#FBE1E4;}
+
+  /* ---------------- 胶囊 chip：只有一种规格 ---------------- */
+  .chips{display:flex;flex-wrap:wrap;gap:var(--s2);margin-top:2px;}
+  .chip, .chiprow .chip{
+    height:var(--h-s);padding:0 var(--s3);border-radius:var(--r-full);
+    background:var(--card);color:var(--n-600);font-size:var(--t-s);font-weight:500;
+    display:inline-flex;align-items:center;justify-content:center;cursor:pointer;
+    border:1px solid var(--line-2);box-shadow:var(--sh-1);
+    transition:background .14s,color .14s,border-color .14s,box-shadow .14s;
+    white-space:nowrap;
+  }
+  .chip:hover, .chiprow .chip:hover{
+    background:var(--brand-50);color:var(--brand);border-color:var(--brand-100);
+  }
+  .chip.on, .chiprow .chip.on, .hkpick .chip.on{
+    background:var(--brand-50);color:var(--brand);border-color:var(--brand-200);
+    font-weight:600;box-shadow:none;
+  }
+  .chiprow{display:flex;gap:var(--s2);flex-wrap:wrap;margin-top:var(--s3);}
+  .hkpick{display:flex;gap:var(--s2);flex-wrap:wrap;margin-top:var(--s3);}
+  .hkpick .chip{cursor:pointer;}
+
+  /* ---------------- 皮肤 ---------------- */
+  .skin-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--s4);}
+  .skin-card{
+    border:1px solid var(--line);border-radius:var(--r-l);padding:var(--s3);
+    background:var(--card);cursor:pointer;box-shadow:var(--sh-2);
+    transition:transform .16s,box-shadow .16s,border-color .16s;
+  }
+  .skin-card:hover{transform:translateY(-2px);box-shadow:var(--sh-3);}
+  .skin-card.on{border-color:var(--brand);box-shadow:0 0 0 1px var(--brand),0 0 0 4px var(--brand-50),var(--sh-2);}
+  .skin-pv{border-radius:var(--r-m);padding:var(--s3) var(--s3) 11px;overflow:hidden;border:1px solid rgba(14,20,36,.06);}
+  .skin-pv .pvw{font-size:10px;letter-spacing:.4px;margin-bottom:var(--s2);opacity:.8;}
+  .skin-pv .pvc{display:flex;gap:7px;align-items:baseline;font-size:var(--t-m);}
+  .skin-pv .pvc .on{padding:4px 9px;border-radius:6px;font-weight:600;font-size:var(--t-s);}
+  .skin-nm{
+    font-size:var(--t-m);font-weight:600;margin-top:var(--s3);
+    display:flex;align-items:center;gap:7px;color:var(--ink);
+  }
+  .skin-tag{
+    font-size:10px;font-weight:500;color:var(--brand);background:var(--brand-50);
+    padding:2px 7px;border-radius:5px;
+  }
+  .skin-nt{font-size:var(--t-xs);color:var(--ink3);margin-top:var(--s1);}
+
+  /* ---------------- 热词 / 文本卡 ---------------- */
+  .ta-wrap{padding:var(--s4) var(--s6);display:flex;flex-direction:column;gap:var(--s3);min-height:0;}
+  .ta-wrap .hint{font-size:var(--t-xs);color:var(--ink3);}
+
+  /* ---------------- 设置 ---------------- */
+  .rows{display:flex;flex-direction:column;gap:14px;overflow-y:auto;padding-bottom:var(--s6);}
+  .row{display:flex;align-items:center;gap:var(--s4);padding:var(--s4) var(--s6);}
+  .row .rl{flex:1;min-width:0;}
+  .rt{font-size:var(--t-ml);font-weight:600;color:var(--ink);letter-spacing:-.1px;}
+  .rs{font-size:var(--t-s);color:var(--ink3);margin-top:5px;line-height:1.65;}
+
+  .switch{
+    width:44px;height:26px;border-radius:var(--r-full);background:var(--n-200);
+    position:relative;cursor:pointer;transition:background .2s;flex:0 0 44px;
+  }
+  .switch::after{
+    content:"";position:absolute;width:20px;height:20px;border-radius:var(--r-full);
+    background:#fff;top:3px;left:3px;box-shadow:0 1px 3px rgba(14,20,36,.2);
+    transition:transform .22s cubic-bezier(.3,1.3,.5,1);
+  }
+  .switch.on{background:var(--brand);}
+  .switch.on::after{transform:translateX(18px);}
+
+  .linkbar{display:flex;gap:var(--s6);}
+  .link{font-size:var(--t-s);color:var(--brand);cursor:pointer;padding:0;white-space:nowrap;transition:color .14s;}
+  .link:hover{color:var(--brand-h);text-decoration:underline;}
+
+  .hk-pill{
+    min-width:170px;height:var(--h-m);border-radius:var(--r-m);
+    border:1px solid var(--line-2);background:var(--n-25);
+    display:flex;align-items:center;justify-content:center;gap:6px;
+    font-size:var(--t-s);color:var(--n-700);cursor:pointer;
+    transition:border-color .14s,background .14s,box-shadow .14s;padding:0 var(--s3);
+  }
+  .hk-pill:hover{border-color:var(--brand-200);background:var(--brand-50);color:var(--brand);}
+  .hk-pill.rec{
+    border-color:var(--brand);background:var(--brand-50);color:var(--brand);
+    box-shadow:0 0 0 3px rgba(77,107,254,.10);
+  }
+
+  .keycheck{
+    margin-top:var(--s3);padding:10px var(--s3);border-radius:var(--r-m);
+    background:var(--n-100);font-size:var(--t-s);line-height:1.6;color:var(--n-600);
+    border:1px solid transparent;
+  }
+  .keycheck b{color:var(--ink);font-weight:600;}
+  .keycheck.ok{background:var(--ok-bg);color:var(--ok);border-color:var(--ok-bd);}
+  .keycheck.ok b{color:var(--ok);}
+  .keycheck.warn{background:var(--warn-bg);color:var(--warn);border-color:var(--warn-bd);}
+  .keycheck.warn b{color:var(--warn);}
+  .keycheck.info{background:var(--brand-50);color:var(--brand-h);border-color:var(--brand-100);}
+  .keycheck.info b{color:var(--brand-h);}
+  .rec-tip{margin-top:6px;font-size:var(--t-xs);color:var(--ink3);}
+
+  /* ---------------- 密钥卡 ---------------- */
+  .keycard{padding:var(--s6);}
+  .kt{font-size:var(--t-ml);font-weight:600;color:var(--ink);letter-spacing:-.1px;}
+  .ks{font-size:var(--t-xs);color:var(--ink3);margin-top:6px;line-height:1.65;}
+  .keygrid{display:flex;gap:var(--s3);margin-top:var(--s4);flex-wrap:wrap;}
+  .keygrid label{
+    flex:1;min-width:168px;font-size:var(--t-xs);color:var(--ink3);
+    display:flex;flex-direction:column;gap:6px;font-weight:500;
+  }
+  .keygrid input{height:var(--h-m);font-size:var(--t-s);}
+  .keyrow{display:flex;align-items:center;gap:var(--s2);margin-top:var(--s4);}
+  .kok{font-size:var(--t-xs);color:var(--ok);}
+  .kok.bad{color:var(--warn);}
+
+  /* ---------------- 关于 ---------------- */
+  .about{font-size:var(--t-xs);color:var(--ink3);line-height:1.85;}
+
+  /* ---------------- 场合感知 ---------------- */
+  .ctxbox{display:flex;align-items:center;justify-content:space-between;gap:var(--s3);}
+  .ctxline{display:flex;align-items:center;gap:var(--s2);min-width:0;flex:1;}
+  .ctxdot{width:7px;height:7px;border-radius:var(--r-full);background:var(--ok);flex:0 0 auto;}
+  .ctxdot.off{background:var(--n-300);}
+  .ctxtag{font-size:var(--t-l);font-weight:600;color:var(--ink);flex:0 0 auto;}
+  .ctxproc{
+    font-size:var(--t-s);color:var(--ink3);font-family:Consolas,ui-monospace,monospace;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  }
+  .ctxsub{font-size:var(--t-xs);color:var(--ink3);margin:var(--s4) 0 var(--s2);}
+  .ctxchips{display:flex;flex-wrap:wrap;gap:6px;min-height:26px;}
+  .ctxchips .c{
+    font-size:var(--t-xs);color:var(--n-600);background:var(--n-100);
+    border-radius:6px;padding:5px 9px;font-family:Consolas,ui-monospace,monospace;
+  }
+  .ctxchips .c.hi{background:var(--brand-50);color:var(--brand-h);}
+
+  /* ---------------- Toast ---------------- */
+  .toast{
+    position:fixed;left:50%;bottom:var(--s6);transform:translate(-50%,12px);opacity:0;
+    background:var(--n-900);color:#fff;font-size:var(--t-s);padding:10px var(--s4);
+    border-radius:var(--r-m);box-shadow:var(--sh-3);pointer-events:none;
+    transition:opacity .2s,transform .2s;z-index:99;
+  }
+  .toast.on{opacity:1;transform:translate(-50%,0);}
+
+  /* 减少动效偏好 */
+  @media (prefers-reduced-motion:reduce){
+    *{animation:none !important;transition:none !important;}
+  }
+/* 引擎切换 */
+.segbox{display:flex;gap:8px;margin:2px 0 16px}
+.eseg{border:1px solid #E3E8EF;background:#fff;color:#4A5568;border-radius:999px;padding:8px 18px;font-size:13px;line-height:1;cursor:pointer;transition:background .15s,border-color .15s,color .15s}
+.eseg:hover{border-color:#C7D0DE;color:#1F2937}
+.eseg.on{background:#4D6BFE;color:#fff;border-color:#4D6BFE}
+.khint{font-size:12px;color:#8A94A6;line-height:1.7;margin-top:10px}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="side">
+    <div class="brand">
+      <div class="logo">
+        <svg viewBox="0 0 24 24">
+          <polygon points="5.32,14.24 8.32,4.28 10.80,13.21" fill="#fff"/>
+          <polygon points="18.68,14.24 15.68,4.28 13.20,13.21" fill="#fff"/>
+          <rect x="6.24" y="15.91" width="11.52" height="3.29" rx="1.64" fill="#fff"/>
+        </svg>
+      </div>
+      <div>
+        <div class="brand-t">狼语输入法</div>
+        <div class="brand-s">按一下说 · 秒上屏</div>
+      </div>
+    </div>
+    <nav class="nav">
+      <div class="nav-item on" data-i="0">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+          <rect x="9" y="3" width="6" height="10" rx="3"/><path d="M6.5 11a5.5 5.5 0 0 0 11 0"/><path d="M12 16.5V20M9 20h6"/>
+        </svg>
+        <span>语音输入</span>
+      </div>
+      <div class="nav-item" data-i="1">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+          <circle cx="12" cy="12" r="8.4"/><path d="M12 7.6V12l3.1 1.9"/>
+        </svg>
+        <span>识别历史</span>
+      </div>
+      <div class="nav-item" data-i="2">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+          <path d="M5 4.6h8.4a2 2 0 0 1 2 2v13H7a2 2 0 0 1-2-2z"/><path d="M7 16.8h9.4M11 9h4.4"/>
+        </svg>
+        <span>词库</span>
+      </div>
+      <div class="nav-item" data-i="3">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+          <circle cx="12" cy="12" r="8.2"/><circle cx="9.2" cy="9.6" r="1.15" fill="currentColor" stroke="none"/>
+          <circle cx="14.8" cy="9.6" r="1.15" fill="currentColor" stroke="none"/>
+          <circle cx="9.6" cy="14.6" r="1.15" fill="currentColor" stroke="none"/>
+        </svg>
+        <span>皮肤</span>
+      </div>
+      <div class="nav-item" data-i="4">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+          <rect x="3" y="6.6" width="18" height="10.8" rx="2.4"/>
+          <path d="M7 10.4h.01M10.4 10.4h.01M13.8 10.4h.01M17.2 10.4h.01M7.6 14h8.8"/>
+        </svg>
+        <span>输入法</span>
+      </div>
+      <div class="nav-item" data-i="5">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+          <path d="M4 7.5h9M17 7.5h3M4 16.5h3M11 16.5h9"/><circle cx="14.5" cy="7.5" r="2.2"/><circle cx="8.5" cy="16.5" r="2.2"/>
+        </svg>
+        <span>设置</span>
+      </div>
+    </nav>
+    <div class="side-foot">
+      <div><span class="dot-live"></span><span id="trayState">在托盘运行中</span></div>
+      <div style="margin-top:6px">v1.0 · 讯飞听写 V2.0</div>
+    </div>
+  </aside>
+
+  <main class="main">
+    <div class="topbar">
+      <div class="wbtn" id="btnMin" title="最小化">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M5 12h14"/></svg>
+      </div>
+      <div class="wbtn close" id="btnClose" title="收进托盘">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </div>
+    </div>
+
+    <div class="pages">
+      <!-- 语音输入 -->
+      <section class="page on" id="p0">
+        <div class="head">
+          <h1>语音输入</h1>
+          <p>按一下键开始说，说完再按一下就上屏</p>
+        </div>
+
+        <div class="hero">
+          <div class="hero-l">
+            <div class="status"><span class="sdot" id="sdot"></span><span id="stateTag">待命中</span></div>
+            <div class="hero-t" id="heroTitle">准备好了</div>
+            <div class="hero-s" id="heroSub">在任何输入框里按一下键就能说话</div>
+            <canvas id="wave" width="900" height="112"></canvas>
+          </div>
+          <div class="hero-r">
+            <div class="ctxpill" id="ctxPill"><span class="ctxd"></span><span id="ctxName">场合 · 未识别</span></div>
+            <div class="keys" id="keys"></div>
+            <button class="cta" id="btnSpeak">按一下说话</button>
+          </div>
+        </div>
+
+        <div class="row2">
+          <div class="card">
+            <div class="c-t">识别结果去哪</div>
+            <div class="c-s" id="outDesc">说完直接打进当前输入框</div>
+            <div class="seg" id="segOut">
+              <button data-v="input" class="on">直接上屏</button>
+              <button data-v="clipboard">只复制</button>
+            </div>
+          </div>
+          <div class="card">
+            <div class="c-t">今天识别</div>
+            <div class="bignum"><b id="todayNum">0</b><span>次</span></div>
+            <div class="c-s" style="margin-top:auto">记录在「识别历史」里，点一下就能复制</div>
+          </div>
+        </div>
+
+        <div class="card recent">
+          <div class="c-t">最近识别</div>
+          <div class="recent-list" id="recentBox"></div>
+        </div>
+
+        <div class="foot-note">关掉这个窗口不会退出程序，语音输入还在托盘里跑着</div>
+      </section>
+
+      <!-- 识别历史 -->
+      <section class="page" id="p1">
+        <div class="head">
+          <h1>识别历史</h1>
+          <p>最近 60 条结果，点一行复制到剪贴板</p>
+        </div>
+        <div class="card list">
+          <div class="list-scroll" id="histBox"></div>
+        </div>
+        <div style="margin-top:12px;display:flex;align-items:center;gap:12px">
+          <button class="btn danger" id="btnClear">清空历史</button>
+          <span class="c-s" id="histCount"></span>
+        </div>
+      </section>
+
+      <!-- 词库 -->
+      <section class="page scroll" id="p2">
+        <div class="head">
+          <h1>词库</h1>
+          <p>站务短语、语音热词、词库规模，都在这儿</p>
+        </div>
+
+        <div class="row2" style="flex:0 0 auto">
+          <div class="card" style="flex:1;padding:16px 20px">
+            <div class="c-t">当前方案</div>
+            <div class="kv"><b id="imeSchema">雾凇拼音 · 全拼</b></div>
+            <div class="c-s">词库 <b id="imeDict">—</b> 条 · 用户词自动上屏自动记住</div>
+          </div>
+          <div class="card" style="flex:0 0 250px;padding:16px 20px;display:flex;flex-direction:column">
+            <div class="c-t">维护</div>
+            <div class="c-s" style="margin-top:4px">改了词表点一下让它生效</div>
+            <div style="display:flex;gap:8px;margin-top:auto">
+              <button class="btn primary" data-act="deploy">重新部署</button>
+              <button class="btn ghost" data-act="openRimeDir">目录</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="row2" style="margin-top:16px;flex:1;min-height:0;align-items:stretch">
+          <div class="card ta-wrap" style="flex:1.06;min-width:0">
+            <div class="c-t">快捷短语<span class="mini">输入 <code>;</code> 加编码，整句上屏</span></div>
+            <div class="phrase-list" id="phraseBox" style="max-height:none;flex:1;min-height:0"></div>
+            <div class="phrase-add">
+              <input id="phCode" placeholder=";zj" spellcheck="false">
+              <input id="phText" placeholder="一句话术，比如：方案已发出，请查收">
+              <button class="btn primary" id="btnAddPh">加上</button>
+            </div>
+          </div>
+          <div class="card ta-wrap" style="flex:0.94;min-width:0">
+            <div class="c-t">语音热词<span class="mini">喂给识别引擎的偏置词</span></div>
+            <textarea id="hotInput" spellcheck="false" style="height:auto;flex:1;min-height:64px"></textarea>
+            <div style="display:flex;gap:8px;align-items:center;flex:0 0 auto">
+              <button class="btn primary" id="btnSaveHot">保存热词</button>
+              <button class="btn ghost" id="btnResetHot">恢复默认</button>
+            </div>
+            <div class="chips" id="chipBox" style="max-height:74px;overflow-y:auto;flex:0 0 auto"></div>
+          </div>
+        </div>
+        <div class="foot-note" style="margin-top:18px;padding-top:0">短语和皮肤都写在本机配置目录里，不上传任何地方</div>
+      </section>
+
+      <!-- 皮肤 -->
+      <section class="page scroll" id="p3">
+        <div class="head">
+          <h1>皮肤</h1>
+          <p>候选窗和界面一起换色，点一下立刻应用</p>
+        </div>
+        <div class="skin-grid" id="skinGrid"></div>
+        <div class="foot-note">皮肤写进本机配置文件，换机器时随配置一起搬走</div>
+      </section>
+
+      <!-- 输入法 -->
+      <section class="page scroll" id="p4">
+        <div class="head">
+          <h1>输入法</h1>
+          <p>候选数、翻页键、模糊音，改完自动重新部署</p>
+        </div>
+        <div class="rows">
+          <div class="card" style="padding:18px 22px">
+            <div class="rt">输入方案</div>
+            <div class="rs">关掉的方案不会出现在 <b>F4</b> 选单里，长按空格也切不过去</div>
+            <div class="chiprow" id="schemaChips">
+              <div class="chip" data-v="rime_ice">雾凇拼音</div>
+              <div class="chip" data-v="melt_eng">Easy English Nano</div>
+            </div>
+          </div>
+          <div class="card" style="padding:18px 22px">
+            <div class="rt">一屏放几个候选</div>
+            <div class="rs">多了要扫一眼，少了翻页勤。放 10 个时按 <b>0</b> 选第 10 个</div>
+            <div class="chiprow" id="pageChips">
+              <div class="chip" data-v="5">5 个</div>
+              <div class="chip" data-v="7">7 个</div>
+              <div class="chip" data-v="9">9 个</div>
+              <div class="chip" data-v="10">10 个</div>
+            </div>
+          </div>
+          <div class="card" style="padding:18px 22px">
+            <div class="rt">候选窗多宽</div>
+            <div class="rs">长词多选「宽」，屏幕窄选「窄」；只影响横排候选窗宽度</div>
+            <div class="chiprow" id="widthChips">
+              <div class="chip" data-v="620">窄 620</div>
+              <div class="chip" data-v="760">标准 760</div>
+              <div class="chip" data-v="960">宽 960</div>
+            </div>
+          </div>
+          <div class="card" style="padding:18px 22px">
+            <div class="rt">翻页用哪套键</div>
+            <div class="rs">选一套手指顺手的，鼠标滚轮任何时候都能翻</div>
+            <div class="chiprow" id="pagingChips">
+              <div class="chip" data-v="punct">， / 。</div>
+              <div class="chip" data-v="bracket">[ / ]</div>
+              <div class="chip" data-v="tab">Tab / Shift+Tab</div>
+            </div>
+          </div>
+          <div class="card row">
+            <div class="rl">
+              <div class="rt">模糊音</div>
+              <div class="rs">zh/z、ch/c、sh/s、n/l、an/ang、en/eng、in/ing 都当成一样，方言口音更友好，代价是重码变多</div>
+            </div>
+            <div class="switch" id="swFuzzy"></div>
+          </div>
+          <div class="card row">
+            <div class="rl">
+              <div class="rt">词库文件夹</div>
+              <div class="rs">所有词表、短语、皮肤配置都在这个目录里，可以自己加词表</div>
+            </div>
+            <div class="linkbar"><div class="link" data-act="openRimeDir">打开</div></div>
+          </div>
+          <div class="card row">
+            <div class="rl">
+              <div class="rt">中英与标点</div>
+              <div class="rs">CapsLock 切英文；已打编码时按左 Shift 上屏后切英文；Ctrl+Shift+3 中英标点，Ctrl+Shift+4 简繁</div>
+            </div>
+            <span class="c-s" style="flex:0 0 auto">跟随雾凇默认</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- 设置 -->
+      <section class="page scroll" id="p5">
+        <div class="head">
+          <h1>设置</h1>
+          <p>快捷键、开机自启和配置都在这里</p>
+        </div>
+        <div class="rows">
+          <div class="card keycard">
+            <div class="kt">语音引擎</div>
+            <div class="ks">讯飞对中文和方言更稳；已经有别的服务就用 OpenAI 兼容接口。密钥只存在本机，不会上传到任何地方。</div>
+            <div class="segbox">
+              <button class="eseg on" id="segXF">讯飞听写</button>
+              <button class="eseg" id="segAI">OpenAI 兼容</button>
+            </div>
+            <div id="boxXF">
+              <div class="keygrid">
+                <label>APPID<input id="kApp" spellcheck="false" placeholder="8 位字母数字，如 5f8a2c91"></label>
+                <label>APIKey<input id="kKey" type="password" spellcheck="false" placeholder="32 位"></label>
+                <label>APISecret<input id="kSec" type="password" spellcheck="false" placeholder="32 位"></label>
+              </div>
+            </div>
+            <div id="boxAI" style="display:none">
+              <div class="keygrid">
+                <label>接口地址<input id="aBase" spellcheck="false" placeholder="https://api.openai.com/v1"></label>
+                <label>模型名<input id="aModel" spellcheck="false" placeholder="gpt-4o-transcribe"></label>
+                <label>API Key<input id="aKey" type="password" spellcheck="false" placeholder="sk-..."></label>
+              </div>
+              <div class="khint">说完整段后一次上传。只要服务商支持标准的 /audio/transcriptions 接口就能用，比如 OpenAI 官方、硅基流动、阿里百炼兼容模式。</div>
+            </div>
+            <div class="keyrow">
+              <button class="btn primary" id="btnSaveKey">保存密钥</button>
+              <button class="btn ghost" id="btnOpenXF">去申请 / 查看</button>
+              <span class="kok" id="keyTag"></span>
+            </div>
+          </div>
+          <div class="card row">
+            <div class="rl">
+              <div class="rt">说话快捷键</div>
+              <div class="rs" id="hkDesc">按一下开始，说完再按一下上屏；不想说了，点浮条上任何地方都停</div>
+            </div>
+            <div class="hk-pill" id="hkPill"><span id="hkText">右Alt</span></div>
+          </div>
+          <div class="card" style="padding:18px 22px">
+            <div class="rt">选一个顺手的键</div>
+            <div class="rs">点一下就换。右 Alt 只认右边那一个，Alt 左右都行 两边都算</div>
+            <div class="hkpick" id="hkPick">
+              <div class="chip" data-hk="右Alt">右 Alt</div>
+              <div class="chip" data-hk="左Alt">左 Alt</div>
+              <div class="chip" data-hk="Alt">Alt 左右都行</div>
+              <div class="chip" data-hk="右Ctrl">右 Ctrl</div>
+              <div class="chip" data-hk="F9">F9</div>
+              <div class="chip" data-hk="F8">F8</div>
+            </div>
+            <div class="keycheck" id="keyCheck">正在检测按键…</div>
+            <div class="seg" id="segMode" style="margin-top:14px">
+              <button data-v="tap" class="on">按一下说</button>
+              <button data-v="hold">按住说</button>
+            </div>
+            <div class="rs" id="modeDesc" style="margin-top:8px">按一下开始录，说完再按一下就上屏，手指不用一直按着</div>
+          </div>
+          <div class="card row">
+            <div class="rl">
+              <div class="rt">开机自动启动</div>
+              <div class="rs">开机后自动驻留托盘，按快捷键就能说话</div>
+            </div>
+            <div class="switch" id="swAuto"></div>
+          </div>
+          <div class="card row">
+            <div class="rl">
+              <div class="rt">场合感知</div>
+              <div class="rs">只看当前应用是哪个程序（进程名 + 窗口类名），自动换热词和标点。不读窗口里的内容</div>
+            </div>
+            <div class="switch" id="swCtx"></div>
+          </div>
+          <div class="card row">
+            <div class="rl">
+              <div class="rt">标题关键词（可选）</div>
+              <div class="rs">额外看一眼窗口标题，只判断里面有没有「工单 / 运单 / 派送」这类词。读到就丢，不保存也不写进日志，日志里只出现命中的那个词。这一项会碰到标题，只在需要时开</div>
+            </div>
+            <div class="switch" id="swTitle"></div>
+          </div>
+          <div class="card">
+            <div class="ctxbox">
+              <div class="ctxline">
+                <span class="ctxdot" id="ctxDot"></span>
+                <span class="ctxtag" id="ctxNow">其他应用</span>
+                <span class="ctxproc" id="ctxProcName">—</span>
+              </div>
+              <span class="rs">现在</span>
+            </div>
+            <div class="ctxsub">最近用过（用于核对是否认对了应用）</div>
+            <div class="ctxchips" id="ctxHist"></div>
+          </div>
+          <div class="card row">
+            <div class="rl">
+              <div class="rt">识别结果去向</div>
+              <div class="rs">直接上屏 = 打完字就出现在输入框；只复制 = 放进剪贴板</div>
+            </div>
+            <div class="seg" id="segOut2" style="margin-top:0">
+              <button data-v="input" class="on">直接上屏</button>
+              <button data-v="clipboard">只复制</button>
+            </div>
+          </div>
+          <div class="card row">
+            <div class="rl">
+              <div class="rt">程序与日志</div>
+              <div class="rs">配置文件、词表都在本机，不上传任何地方</div>
+            </div>
+            <div class="linkbar">
+              <div class="link" data-act="openDir">配置文件夹</div>
+              <div class="link" data-act="openLog">运行日志</div>
+              <div class="link" data-act="openReadme">使用说明</div>
+            </div>
+          </div>
+          <div class="card row">
+            <div class="rl">
+              <div class="rt">关于 狼语输入法</div>
+              <div class="rs">v1.0 · 基于 小狼毫 / Weasel（Rime）改造 · GNU GPL v3 授权，不提供担保<br>
+                <span id="engineLine">引擎：讯飞 语音听写大模型（中英）V2.0 · 约 0.0014 元/次</span></div>
+            </div>
+            <div class="linkbar">
+              <div class="link" data-act="openLicense">许可证</div>
+              <div class="link" data-act="openNotice">来源声明</div>
+            </div>
+          </div>
+        </div>
+        <div class="about" style="margin-top:16px;display:flex;align-items:flex-end;gap:20px">
+          <span style="flex:1"><span id="privacyNote">录音只在本机，音频直接发往讯飞做转写，不经过任何第三方服务器。</span><br>
+            Copyright (C) 2026 EffiSmith · 本程序为自由软件，可依 GPLv3 条款再分发与修改，<b>不提供任何担保</b>（详见许可证与来源声明）。</span>
+          <span class="link" data-act="quit">退出程序</span>
+        </div>
+      </section>
+    </div>
+  </main>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+const CHIPS = ["会议","方案","确认","截止","排期","复盘","需求","上线","审批","报销","合同","发票","预算","客户","项目","对接人","异常","复核"];
+function hkShort(k){
+  if(!k) return "";
+  if(/右\s*Alt/i.test(k)) return "右 Alt";
+  if(/左\s*Alt/i.test(k)) return "左 Alt";
+  if(/^Alt$/i.test(k)) return "Alt";
+  if(/右\s*Ctrl/i.test(k)) return "右 Ctrl";
+  if(/左\s*Ctrl/i.test(k)) return "左 Ctrl";
+  if(/^Ctrl$/i.test(k)) return "Ctrl";
+  return k;
+}
+function hkLabel(k){
+  if(!k) return "";
+  if(/^Alt$/i.test(k)) return "Alt（左右都行）";
+  if(/^Ctrl$/i.test(k)) return "Ctrl（左右都行）";
+  return hkShort(k);
+}
+function hkIsFamily(k){ return /^(Alt|Ctrl|Shift|Win)$/i.test(k||""); }
+const S = {recording:false, stopping:false, rms:0, hotkey:"右Alt", hkmode:"tap", output:"input",
+           autostart:true, today:0, hotwords:"", history:[],
+           skin:"langyu_aurora", pagesize:10, paging:"punct", fuzzy:false};
+
+function send(c){ try{ chrome.webview.postMessage(c); }catch(e){} }
+
+/* ---------- 皮肤 ---------- */
+const SKINS = [
+  {id:"langyu_aurora", name:"极简白", note:"白卡片 · 墨字 · 品牌蓝", tag:"默认",
+   back:"#FFFFFF", fg:"#1C1C1E", sub:"#C7C7CC", hi:"#4D6BFE", hifg:"#FFFFFF",
+   accent:"#4D6BFE", accent2:"#3A58EE", soft:"#EDF1FF", btn1:"#5B7BFF", btn2:"#3C57E8",
+   hero:["#0D1122","#161C36","#1E2748"]},
+  {id:"langyu_wolf", name:"狼烟", note:"暖纸底 · 浓墨 · 琥珀高亮", tag:"",
+   back:"#FBF6ED", fg:"#2B2620", sub:"#C4B8A6", hi:"#C8862A", hifg:"#FFFFFF",
+   accent:"#C8862A", accent2:"#AE7220", soft:"#FBF1E2", btn1:"#D69539", btn2:"#B87A22",
+   hero:["#1A1409","#2A2010","#3B2C15"]},
+  {id:"langyu_deep", name:"深海", note:"夜航蓝底 · 冷白字 · 电光蓝", tag:"",
+   back:"#121A2B", fg:"#E8EFFA", sub:"#43506B", hi:"#3D7BF7", hifg:"#FFFFFF",
+   accent:"#5B8DEF", accent2:"#3D7BF7", soft:"#E8EFFC", btn1:"#5B8DEF", btn2:"#3D6FE0",
+   hero:["#080D18","#0E1626","#152241"]},
+  {id:"langyu_pine", name:"松林", note:"草木底 · 深绿字 · 松针绿", tag:"",
+   back:"#F4FAF6", fg:"#14271E", sub:"#B6C8BE", hi:"#1F8A5B", hifg:"#FFFFFF",
+   accent:"#1F8A5B", accent2:"#177049", soft:"#E6F5EE", btn1:"#26A06B", btn2:"#17804F",
+   hero:["#07160F","#0C2117","#12301F"]},
+  {id:"langyu_steel", name:"钢青", note:"冷灰底 · 钢蓝字 · 石墨", tag:"",
+   back:"#EDF1F6", fg:"#1B2430", sub:"#B3BDC9", hi:"#37536B", hifg:"#FFFFFF",
+   accent:"#37536B", accent2:"#2C4459", soft:"#E7ECF2", btn1:"#44637E", btn2:"#31495E",
+   hero:["#0C1219","#131C25","#1B2833"]},
+  {id:"langyu_ink", name:"墨夜", note:"纯黑底 · 亮白字 · 冰蓝", tag:"",
+   back:"#000000", fg:"#F5F7FA", sub:"#4A5058", hi:"#2B6BFF", hifg:"#FFFFFF",
+   accent:"#4D8DFF", accent2:"#2B6BFF", soft:"#E9F1FF", btn1:"#5B95FF", btn2:"#2B6BFF",
+   hero:["#000000","#05070B","#0A0F16"]}
+];
+function applySkin(id){
+  const s = SKINS.find(x=>x.id===id) || SKINS[0];
+  const r = document.documentElement.style;
+  r.setProperty("--blue", s.accent);
+  r.setProperty("--blue-d", s.accent2);
+  r.setProperty("--blue-soft", s.soft);
+  r.setProperty("--btn1", s.btn1);
+  r.setProperty("--btn2", s.btn2);
+  r.setProperty("--hero1", s.hero[0]);
+  r.setProperty("--hero2", s.hero[1]);
+  r.setProperty("--hero3", s.hero[2]);
+  document.querySelectorAll(".skin-card").forEach(c=>c.classList.toggle("on", c.dataset.skin===s.id));
+}
+function renderSkins(){
+  const box = document.getElementById("skinGrid");
+  box.innerHTML = SKINS.map(s=>{
+    const on = (s.id === S.skin);
+    return '<div class="skin-card'+(on?' on':'')+'" data-skin="'+s.id+'">'
+      + '<div class="skin-pv" style="background:'+s.back+'">'
+      +   '<div class="pvw" style="color:'+s.sub+'">lang yu shu ru fa</div>'
+      +   '<div class="pvc">'
+      +     '<span class="on" style="background:'+s.hi+';color:'+s.hifg+'">1 狼</span>'
+      +     '<span style="color:'+s.fg+'">2 语</span>'
+      +     '<span style="color:'+s.fg+'">3 输</span>'
+      +     '<span style="color:'+s.sub+'">4 法</span>'
+      +   '</div>'
+      + '</div>'
+      + '<div class="skin-nm">'+s.name+(s.tag?'<span class="skin-tag">'+s.tag+'</span>':'')+'</div>'
+      + '<div class="skin-nt">'+s.note+'</div>'
+      + '</div>';
+  }).join("");
+  box.querySelectorAll(".skin-card").forEach(el=>{
+    el.addEventListener("click",()=>{
+      applySkin(el.dataset.skin);
+      send("skin|"+el.dataset.skin);
+    });
+  });
+}
+
+/* ---------- 词库 ---------- */
+function renderPhrases(list){
+  const box = document.getElementById("phraseBox");
+  if(!list || !list.length){
+    box.innerHTML = '<div class="empty" style="padding:26px 0">还没有站务短语，下面加一条试试</div>';
+    return;
+  }
+  box.innerHTML = list.map(p =>
+    '<div class="phrase-row" data-code="'+esc(p.c)+'"><span class="pc">'+esc(p.c)+'</span>'
+    + '<span class="pt" title="'+esc(p.t)+'">'+esc(p.t)+'</span><span class="pd">删除</span></div>'
+  ).join("");
+  box.querySelectorAll(".phrase-row .pd").forEach(el=>{
+    el.addEventListener("click",e=>{
+      e.stopPropagation();
+      const row = el.closest(".phrase-row");
+      if(!confirm("删掉 " + row.dataset.code + " 这条短语？")) return;
+      send("phrasedel|"+row.dataset.code);
+    });
+  });
+}
+window.__phrases = function(list, dictN, schema){
+  renderPhrases(list || []);
+  if(typeof dictN === "number"){
+    const d = document.getElementById("imeDict");
+    if(d) d.textContent = dictN.toLocaleString();
+  }
+  if(schema){
+    const s = document.getElementById("imeSchema");
+    if(s) s.textContent = schema;
+  }
+};
+function renderImeChips(){
+  document.querySelectorAll("#pageChips .chip").forEach(c=>c.classList.toggle("on", +c.dataset.v === S.pagesize));
+  document.querySelectorAll("#pagingChips .chip").forEach(c=>c.classList.toggle("on", c.dataset.v === S.paging));
+  document.querySelectorAll("#widthChips .chip").forEach(c=>c.classList.toggle("on", +c.dataset.v === +S.maxwidth));
+  document.querySelectorAll("#schemaChips .chip").forEach(c=>c.classList.toggle("on", (","+(S.schemas||"")+",").indexOf(","+c.dataset.v+",") >= 0));
+  const sw = document.getElementById("swFuzzy");
+  if(sw) sw.classList.toggle("on", !!S.fuzzy);
+}
+
+
+/* ---------- 导航 ---------- */
+let page = 0;
+function switchPage(i){
+  page = i;
+  document.querySelectorAll(".nav-item").forEach(n=>n.classList.toggle("on", +n.dataset.i === i));
+  document.querySelectorAll(".page").forEach((p,k)=>p.classList.toggle("on", k === i));
+  if(i === 2) send("phrases");
+}
+document.querySelectorAll(".nav-item").forEach(el=>{
+  el.addEventListener("click",()=>switchPage(+el.dataset.i));
+});
+
+/* ---------- 窗口按钮 / 拖动 ---------- */
+document.getElementById("btnMin").addEventListener("click",()=>send("min"));
+document.getElementById("btnClose").addEventListener("click",()=>send("close"));
+document.querySelector(".topbar").addEventListener("mousedown",e=>{
+  if(e.target.closest(".wbtn")) return;
+  if(e.buttons===1) send("drag");
+});
+document.querySelector(".brand").addEventListener("mousedown",e=>{
+  if(e.buttons===1) send("drag");
+});
+
+/* ---------- 状态渲染 ---------- */
+function renderKeys(){
+  const box = document.getElementById("keys");
+  const parts = (S.hotkey||"").split("+").filter(Boolean);
+  box.innerHTML = parts.map(p=>'<div class="key">'+hkShort(p)+'</div>').join("");
+  document.getElementById("hkText").textContent = S.hotkey || "未设置";
+  const tag = document.getElementById("keyTag");
+  if(S.keysOk){ tag.textContent = "已配置，可以直接说话"; tag.className = "kok"; }
+  else { tag.textContent = "还没填密钥，填完才能识别"; tag.className = "kok bad"; }
+  if(S.provider && !provTouched) setProv(S.provider);
+
+  const hp = document.getElementById("hkPick");
+  if(hp) hp.querySelectorAll(".chip").forEach(c=>c.classList.toggle("on", c.dataset.hk === S.hotkey));
+  const sm = document.getElementById("segMode");
+  const hold = S.hkmode === "hold";
+  if(sm) sm.querySelectorAll("button").forEach(b=>b.classList.toggle("on", (b.dataset.v === "hold") === hold));
+  const hd = document.getElementById("hkDesc");
+  if(hd) hd.textContent = hold ? "按住它说话，松开就上屏。不想说了，点浮条上任何地方都停" : "按一下开始，说完再按一下上屏。不想说了，点浮条上任何地方都停";
+  const hk = document.getElementById("hkText");
+  if(hk) hk.textContent = hkLabel(S.hotkey);
+  const md = document.getElementById("modeDesc");
+  if(md) md.textContent = hold
+    ? "按住 " + hkShort(S.hotkey) + " 说完话松开，松开就上屏"
+    : "按一下开始录，说完再按一下就上屏，手指不用一直按着";
+}
+function renderOutput(){
+  const on = S.output === "input";
+  document.querySelectorAll("#segOut button,#segOut2 button").forEach(b=>{
+    b.classList.toggle("on", (b.dataset.v==="input") === on);
+  });
+  document.getElementById("outDesc").textContent = on ? "说完直接打进当前输入框" : "说完只放进剪贴板，自己粘一下";
+}
+function renderHero(){
+  const dot = document.getElementById("sdot");
+  const tag = document.getElementById("stateTag");
+  const t = document.getElementById("heroTitle");
+  const s = document.getElementById("heroSub");
+  const b = document.getElementById("btnSpeak");
+  renderCtx();
+  dot.className = "sdot" + (S.stopping ? " busy" : (S.recording ? " rec" : ""));
+  if(S.stopping){ tag.textContent="识别中"; t.textContent="正在转成文字…"; s.textContent="松开了，大概 1 秒出结果"; b.textContent="请稍等"; b.classList.remove("rec"); }
+  else if(S.recording){ tag.textContent="正在听"; t.textContent="说吧，我在听"; s.textContent="说完再按一下键上屏，或者点浮条上任何地方停"; b.textContent="再按一下结束"; b.classList.add("rec"); }
+  else { tag.textContent="待命中"; t.textContent="准备好了"; var fam = hkIsFamily(S.hotkey) ? "（左边右边都行）" : ""; if(S.hkmode==="hold"){ s.textContent="在任意输入框里按住 "+hkShort(S.hotkey)+" 就能说话"+fam; b.textContent="按住说话"; } else { s.textContent="在任何输入框里按一下 "+hkShort(S.hotkey)+" 就能说话"+fam; b.textContent="按一下说话"; } b.classList.remove("rec"); }
+  document.getElementById("todayNum").textContent = S.today;
+  renderRecent();
+}
+
+function renderCtx(){
+  const pill = document.getElementById("ctxPill");
+  const nm = document.getElementById("ctxName");
+  const name = (S.ctx || "").trim();
+  const proc = (S.ctxproc || "").trim();
+  const on = (S.ctxaware !== false);
+  if(pill && nm){
+    if(name && proc){
+      nm.textContent = "场合 · " + name + "（" + proc + "）";
+      pill.classList.toggle("off", name === "其他应用" || !on);
+      pill.title = on ? ("当前应用进程：" + proc + (S.titlegate ? " · 标题关键词已开" : "")) : "场合感知已关";
+    } else {
+      nm.textContent = on ? "场合 · 未识别" : "场合 · 已关";
+      pill.classList.add("off");
+      pill.title = "";
+    }
+  }
+  const sw = document.getElementById("swCtx");
+  if(sw) sw.classList.toggle("on", on);
+  const swt = document.getElementById("swTitle");
+  if(swt) swt.classList.toggle("on", S.titlegate === true);
+  const now = document.getElementById("ctxNow");
+  if(now){
+    now.textContent = name || "未识别";
+    document.getElementById("ctxProcName").textContent = proc || "—";
+    document.getElementById("ctxDot").classList.toggle("off", !on || name === "其他应用" || !name);
+    const hl = document.getElementById("ctxHist");
+    const arr = (S.ctxhist || "").split("|").filter(Boolean);
+    if(hl){
+      hl.innerHTML = arr.length
+        ? arr.map(x=>'<span class="c'+(x===proc?" hi":"")+'">'+esc(x)+'</span>').join("")
+        : '<span class="c">还没有记录</span>';
+    }
+  }
+}
+function renderRecent(){
+  const box = document.getElementById("recentBox");
+  if(!S.history.length){
+    box.innerHTML = '<div class="empty" style="padding:26px 0"><div class="em-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="9" y="3" width="6" height="10" rx="3"/><path d="M6.5 11a5.5 5.5 0 0 0 11 0"/><path d="M12 16.5V20M9 20h6"/></svg></div>还没有记录，按一下键说一句试试</div>';
+    return;
+  }
+  box.innerHTML = S.history.slice(0, 6).map((it,i)=>
+    '<div class="li" data-i="'+i+'"><div class="tm">'+it.t+'</div><div class="tx">'+esc(it.x)+'</div><div class="cp">复制</div></div>'
+  ).join("");
+  box.querySelectorAll(".li").forEach(el=>{
+    el.addEventListener("click",()=>send("copy|"+el.dataset.i));
+  });
+}
+function renderHistory(){
+  const box = document.getElementById("histBox");
+  const cnt = document.getElementById("histCount");
+  if(!S.history.length){
+    box.innerHTML = '<div class="empty"><div class="em-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="9" y="3" width="6" height="10" rx="3"/><path d="M6.5 11a5.5 5.5 0 0 0 11 0"/><path d="M12 16.5V20M9 20h6"/></svg></div>还没有记录，按一下键说一句试试</div>';
+    cnt.textContent = "";
+    return;
+  }
+  box.innerHTML = S.history.map((it,i)=>
+    '<div class="li" data-i="'+i+'"><div class="tm">'+it.t+'</div><div class="tx">'+esc(it.x)+'</div><div class="cp">复制</div></div>'
+  ).join("");
+  cnt.textContent = "共 " + S.history.length + " 条";
+  box.querySelectorAll(".li").forEach(el=>{
+    el.addEventListener("click",()=>send("copy|"+el.dataset.i));
+  });
+}
+function esc(s){ return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;"); }
+window.__keys = function(o){
+  var el = document.getElementById("keyCheck");
+  if(!el) return;
+  var k = o.k || "", want = o.want || S.hotkey || "";
+  if(!k){
+    el.className = "keycheck warn";
+    el.innerHTML = "<b>还没收到任何按键</b><br>在这张页面上按一下你要用的键。按了还显示这句，说明这个键被系统或别的软件占了——换个别的。右 Alt 只认右边那个键，想左右都认就选「Alt 左右都行」。";
+    return;
+  }
+  if(k === want){
+    el.className = "keycheck ok";
+    el.innerHTML = "刚收到 <b>" + esc(k) + "</b> · " + esc(o.t||"") + "　这个键能用，按它就开始说话";
+  } else {
+    el.className = "keycheck info";
+    var hint = "按上面选中的那个键才会触发";
+    if((/Alt/i.test(k) && /Alt/i.test(want)) || (/Ctrl/i.test(k) && /Ctrl/i.test(want))){
+      hint = "同一个键，但不是同一侧——当前只认「" + esc(want) + "」那一个；想两边都算，就选「Alt 左右都行」";
+    }
+    el.innerHTML = "刚收到 <b>" + esc(k) + "</b> · " + esc(o.t||"") + "　" + hint;
+  }
+};
+setInterval(function(){ send("pollkey"); }, 1400);
+
+function renderHot(){
+  if(document.activeElement !== document.getElementById("hotInput"))
+    document.getElementById("hotInput").value = S.hotwords.replace(/\s+/g,"  ");
+}
+
+window.__state = function(o){
+  const firstKeyWarn = (o.keysOk === false && !window.__warned);
+  Object.assign(S, o);
+  renderKeys(); renderOutput(); renderHero(); renderHistory(); renderHot();
+  renderImeChips();
+  if(S.skin !== window.__lastSkin){ window.__lastSkin = S.skin; renderSkins(); }
+  applySkin(S.skin);
+  document.getElementById("swAuto").classList.toggle("on", !!S.autostart);
+  if(typeof o.page === "number") switchPage(o.page);
+  if(S.keysOk){
+    document.getElementById("kApp").placeholder = "已保存";
+    document.getElementById("aKey").placeholder = "已保存";
+  }
+  if(S.aibase) document.getElementById("aBase").value = S.aibase;
+  if(S.aimodel) document.getElementById("aModel").value = S.aimodel;
+  if(firstKeyWarn){
+    window.__warned = true;
+    switchPage(5);
+    setTimeout(()=>window.__toast("先把语音密钥填上，填完就能说话了"), 500);
+  }
+};
+
+/* 密钥 */
+let prov = "xfyun", provTouched = false;
+function setProv(p){
+  prov = (p === "openai") ? "openai" : "xfyun";
+  document.getElementById("segXF").classList.toggle("on", prov === "xfyun");
+  document.getElementById("segAI").classList.toggle("on", prov === "openai");
+  document.getElementById("boxXF").style.display = (prov === "xfyun") ? "" : "none";
+  document.getElementById("boxAI").style.display = (prov === "openai") ? "" : "none";
+  document.getElementById("btnOpenXF").textContent = (prov === "xfyun") ? "去申请 / 查看" : "查接口文档";
+  const pn = document.getElementById("privacyNote");
+  if(pn) pn.textContent = (prov === "xfyun")
+    ? "录音只在本机，音频直接发往讯飞做转写，不经过任何第三方服务器。"
+    : "录音先留在本机内存，说完把整段音频直接发给你自己填的那家语音服务商，不经过任何第三方。";
+  const el = document.getElementById("engineLine");
+  if(el) el.textContent = (prov === "xfyun")
+    ? "引擎：讯飞 语音听写大模型（中英）V2.0 · 约 0.0014 元/次"
+    : "引擎：OpenAI 兼容 /audio/transcriptions · 费用按你自己服务商的计价";
+}
+document.getElementById("segXF").addEventListener("click",()=>{ provTouched = true; setProv("xfyun"); });
+document.getElementById("segAI").addEventListener("click",()=>{ provTouched = true; setProv("openai"); });
+document.getElementById("btnSaveKey").addEventListener("click",()=>{
+  const v = id => { const e = document.getElementById(id); return e ? e.value.trim() : ""; };
+  const a = v("kApp"), k = v("kKey"), s = v("kSec");
+  const ab = v("aBase"), am = v("aModel"), ak = v("aKey");
+  if(prov === "xfyun" && (!a || !k || !s)){ window.__toast("讯飞三项都要填"); return; }
+  if(prov === "openai" && (!ab || !am || !ak)){ window.__toast("接口地址、模型名、Key 都要填"); return; }
+  send("saveKeys|" + [prov, a, k, s, ab || "https://api.openai.com/v1", am || "gpt-4o-transcribe", ak].join("|"));
+  provTouched = false;
+  document.getElementById("kApp").value = ""; document.getElementById("kKey").value = ""; document.getElementById("kSec").value = "";
+  document.getElementById("aKey").value = "";
+});
+document.getElementById("btnOpenXF").addEventListener("click",()=>send("openDoc"));
+["kApp","kKey","kSec","aBase","aModel","aKey"].forEach(id=>{
+  const e = document.getElementById(id);
+  if(e) e.addEventListener("keydown",ev=>{ if(ev.key==="Enter") document.getElementById("btnSaveKey").click(); });
+});
+
+/* ---------- 波形 ---------- */
+const cv = document.getElementById("wave"), ctx = cv.getContext("2d");
+let phase = 0;
+function draw(){
+  const dpr = window.devicePixelRatio || 1;
+  const w = cv.clientWidth, h = cv.clientHeight;
+  if(cv.width !== Math.round(w*dpr) || cv.height !== Math.round(h*dpr)){
+    cv.width = Math.round(w*dpr); cv.height = Math.round(h*dpr);
+  }
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.clearRect(0,0,w,h);
+  const bars = Math.max(24, Math.floor(w/9));
+  const bw = 3, gap = (w - bars*bw) / (bars>1?bars-1:1);
+  const mid = h/2;
+  let norm = 0;
+  if(S.recording){ norm = Math.min(1, S.rms/1600); if(norm < 0.18) norm = 0.18; }
+  for(let i=0;i<bars;i++){
+    let hh;
+    if(S.recording){
+      const k = 0.2 + 0.8*Math.abs(Math.sin(phase*0.16 + i*0.42));
+      hh = 5 + (h-10) * norm * k;
+    } else {
+      hh = 4 + 4*Math.abs(Math.sin(phase*0.05 + i*0.3));
+    }
+    const x = i*(bw+gap);
+    const g = ctx.createLinearGradient(0, mid-hh/2, 0, mid+hh/2);
+    g.addColorStop(0, "rgba(150,170,255,.95)");
+    g.addColorStop(1, "rgba(77,107,254,.55)");
+    ctx.fillStyle = S.recording ? g : "rgba(255,255,255,.30)";
+    const r = Math.min(2, bw/2);
+    ctx.beginPath();
+    ctx.roundRect ? ctx.roundRect(x, mid-hh/2, bw, hh, r) : ctx.rect(x, mid-hh/2, bw, hh);
+    ctx.fill();
+  }
+  phase++;
+  requestAnimationFrame(draw);
+}
+draw();
+
+/* ---------- 交互 ---------- */
+const speak = document.getElementById("btnSpeak");
+speak.addEventListener("mousedown", e=>{ if(e.button===0) send("startRec"); });
+window.addEventListener("mouseup", ()=>{ if(S.recording) send("stopRec"); });
+
+document.querySelectorAll("#segOut button,#segOut2 button").forEach(b=>{
+  b.addEventListener("click",()=>send("output|"+b.dataset.v));
+});
+
+document.getElementById("btnClear").addEventListener("click",()=>send("clearHistory"));
+document.getElementById("btnSaveHot").addEventListener("click",()=>{
+  send("saveHotwords|" + document.getElementById("hotInput").value);
+});
+document.getElementById("btnResetHot").addEventListener("click",()=>send("resetHotwords"));
+
+document.getElementById("swAuto").addEventListener("click",()=>send("autostart"));
+document.getElementById("swCtx").addEventListener("click",()=>send("ctxaware|"+(S.ctxaware?"0":"1")));
+document.getElementById("swTitle").addEventListener("click",()=>send("titlegate|"+(S.titlegate?"0":"1")));
+
+/* 输入法页 */
+document.querySelectorAll("#pageChips .chip").forEach(c=>{
+  c.addEventListener("click",()=>send("pagesize|"+c.dataset.v));
+});
+document.querySelectorAll("#pagingChips .chip").forEach(c=>{
+  c.addEventListener("click",()=>send("paging|"+c.dataset.v));
+});
+document.querySelectorAll("#widthChips .chip").forEach(c=>{
+  c.addEventListener("click",()=>send("maxwidth|"+c.dataset.v));
+});
+document.querySelectorAll("#schemaChips .chip").forEach(c=>{
+  c.addEventListener("click",()=>{
+    const on = (","+(S.schemas||"")+",").indexOf(","+c.dataset.v+",") >= 0;
+    if(on && (S.schemas||"").split(",").filter(Boolean).length <= 1){ window.__toast("至少留一个方案"); return; }
+    send("schema|"+c.dataset.v+"|"+(on?"0":"1"));
+    S.schemas = on
+      ? (S.schemas||"").split(",").filter(x=>x && x!==c.dataset.v).join(",")
+      : (S.schemas||"").split(",").filter(Boolean).concat([c.dataset.v]).join(",");
+    renderImeChips();
+  });
+});
+document.getElementById("swFuzzy").addEventListener("click",()=>send("fuzzy|"+(S.fuzzy?"0":"1")));
+
+/* 站点短语 */
+document.getElementById("btnAddPh").addEventListener("click",()=>{
+  const c = document.getElementById("phCode").value.trim();
+  const t = document.getElementById("phText").value.trim();
+  if(!c || !t){ window.__toast("编码和内容都要填"); return; }
+  send("phraseadd|"+c+"|"+t);
+  document.getElementById("phCode").value = "";
+  document.getElementById("phText").value = "";
+  setTimeout(()=>send("phrases"), 900);
+});
+document.getElementById("phText").addEventListener("keydown",e=>{
+  if(e.key === "Enter") document.getElementById("btnAddPh").click();
+});
+
+document.querySelectorAll("#hkPick .chip").forEach(c=>{
+  c.addEventListener("click",()=>send("hotkey|" + c.dataset.hk));
+});
+document.querySelectorAll("#segMode button").forEach(b=>{
+  b.addEventListener("click",()=>send("hotkeymode|" + b.dataset.v));
+});
+
+document.querySelectorAll("[data-act]").forEach(el=>{
+  const a = el.dataset.act;
+  if(a) el.addEventListener("click",()=>send(a));
+});
+
+const chipBox = document.getElementById("chipBox");
+chipBox.innerHTML = CHIPS.map(c=>'<div class="chip">'+c+'</div>').join("");
+chipBox.querySelectorAll(".chip").forEach(el=>{
+  el.addEventListener("click",()=>{
+    const t = document.getElementById("hotInput");
+    const v = t.value.trim();
+    if(v.indexOf(el.textContent) >= 0) return;
+    t.value = v ? v + "  " + el.textContent : el.textContent;
+    t.focus();
+  });
+});
+
+/* ---------- 快捷键录制 ---------- */
+let recHot = false;
+const hkPill = document.getElementById("hkPill");
+hkPill.addEventListener("click",()=>{
+  recHot = !recHot;
+  hkPill.classList.toggle("rec", recHot);
+  document.getElementById("hkText").textContent = recHot ? "按下新的组合…（Esc 取消）" : S.hotkey;
+});
+function keyName(e){
+  const k = e.key;
+  if(!k) return "";
+  if(k === " ") return "Space";
+  if(k.length === 1) return k.toUpperCase();
+  if(k === "Escape" || k === "Enter" || k === "Tab" || k === "Backspace") return k;
+  if(/^F\d{1,2}$/.test(k)) return k;
+  return "";
+}
+window.addEventListener("keydown", e=>{
+  if(!recHot) return;
+  e.preventDefault();
+  if(e.key === "Escape"){ recHot=false; hkPill.classList.remove("rec"); document.getElementById("hkText").textContent=S.hotkey; return; }
+  const name = keyName(e);
+  if(!name) return;
+  const parts = [];
+  if(e.ctrlKey) parts.push("Ctrl");
+  if(e.altKey) parts.push("Alt");
+  if(e.shiftKey) parts.push("Shift");
+  if(e.metaKey) parts.push("Win");
+  parts.push(name);
+  if(parts.length < 2 && !/^F\d{1,2}$/.test(name)) return;
+  send("hotkey|" + parts.join("+"));
+  recHot = false;
+  hkPill.classList.remove("rec");
+  document.getElementById("hkText").textContent = parts.join("+");
+});
+
+/* ---------- toast ---------- */
+let toastTimer = 0;
+window.__toast = function(t){
+  const el = document.getElementById("toast");
+  el.textContent = t;
+  el.classList.add("on");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(()=>el.classList.remove("on"), 1800);
+};
+</script>
+</body>
+</html>
