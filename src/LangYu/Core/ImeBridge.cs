@@ -595,13 +595,31 @@ namespace LangYu
         {
             if (dictCached >= 0) return dictCached;
             int n = 0;
+            // 两处都要数：随包词库在程序目录 ime\data\cn_dicts（每台机器装完都一样），
+            // 用户自己另外挂的在自己目录 cn_dicts。只数用户目录的话，干净机器永远显示 0 条。
+            var dirs = new List<string>();
             try
             {
-                string d = Path.Combine(RimeDir, "cn_dicts");
-                if (Directory.Exists(d))
+                string baseDir = AppDomain.CurrentDomain.BaseDirectory;
+                dirs.Add(Path.Combine(baseDir, @"ime\data\cn_dicts"));
+                dirs.Add(Path.Combine(baseDir, @"data\cn_dicts"));
+            }
+            catch { }
+            dirs.Add(Path.Combine(RimeDir, "cn_dicts"));
+
+            try
+            {
+                var seen = new List<string>();
+                foreach (string d in dirs)
                 {
-                    var files = Directory.GetFiles(d, "*.dict.yaml");
-                    foreach (var f in files) n += CountDict(f);
+                    if (!Directory.Exists(d)) continue;
+                    foreach (string f in Directory.GetFiles(d, "*.dict.yaml"))
+                    {
+                        string key = Path.GetFileName(f);
+                        if (seen.Contains(key)) continue;   // 同名只算一次
+                        seen.Add(key);
+                        n += CountDict(f);
+                    }
                 }
             }
             catch { }

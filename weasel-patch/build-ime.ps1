@@ -131,8 +131,10 @@ if ($DataDir -and (Test-Path -LiteralPath $DataDir)) {
     # 这里补上本项目自带的默认方案，并把 default.yaml 的 schema_list 收敛到它。
     $rimeAssets = Join-Path $RepoRoot 'assets\rime'
     if (-not (Test-Path $rimeAssets)) { throw "缺少 assets\rime（默认方案 langyu_pinyin），装到干净机器上将无法输入中文" }
-    Copy-Item (Join-Path $rimeAssets '*') (Join-Path $OutDir 'data') -Force
-    Write-Host "  已补入默认方案 langyu_pinyin"
+    # 必须 -Recurse：assets\rime\cn_dicts\ 里是随包的通用词库（约 27 MB），
+    # 只拷一层文件的话词库进不去，装完打出来的词就只剩内置那几千条。
+    Get-ChildItem -LiteralPath $rimeAssets | Copy-Item -Destination (Join-Path $OutDir 'data') -Recurse -Force
+    Write-Host "  已补入默认方案 langyu_pinyin 与随包词库"
 } else {
     throw ("找不到 data 词库目录（基线 $BaselineDir 与 weasel-patch\pristine\data 都没有）。`n" +
            "  data 是 Rime 的输入方案与词库（约 14 MB），请从 Weasel 0.18.0 官方安装包整个复制到 weasel-patch\pristine\data\。")
@@ -151,7 +153,9 @@ Write-Host ("  ime 目录 " + $imeFiles.Count + " 个文件 / " + $dataFiles.Cou
 
 $must = @('weaselx64.dll', 'weasel.dll', 'WeaselServer.exe', 'WeaselDeployer.exe',
           'WeaselDeployer.console.exe', 'rime.dll', 'WeaselLanguageProfile.ps1',
-          'data\default.yaml', 'data\essay.txt', 'data\langyu_pinyin.schema.yaml')
+          'data\default.yaml', 'data\essay.txt', 'data\langyu_pinyin.schema.yaml',
+          'data\langyu.dict.yaml', 'data\cn_dicts\base.dict.yaml',
+          'data\cn_dicts\ext.dict.yaml', 'data\cn_dicts\8105.dict.yaml')
 $lack = @()
 foreach ($m in $must) { if (-not (Test-Path -LiteralPath (Join-Path $OutDir $m))) { $lack += $m } }
 if ($lack.Count -gt 0) { throw ("输入法本体缺件：" + ($lack -join '、')) }

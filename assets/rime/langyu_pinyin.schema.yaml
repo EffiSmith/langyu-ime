@@ -1,16 +1,17 @@
 # 狼语输入法 · 默认拼音方案
-# 词库来自 Rime 朙月拼音（luna_pinyin），按 GNU GPL v3 随本程序分发
+# 词库为 langyu（见 langyu.dict.yaml），底层字表与词条取自 Rime 雾凇拼音（rime-ice），
+# 按 GNU GPL v3 随本程序分发；简繁转换由 OpenCC 完成。
 # encoding: utf-8
 
 schema:
   schema_id: langyu_pinyin
   name: 狼语拼音
-  version: "1.0"
+  version: "1.1"
   author:
     - EffiSmith
   description: |
     狼语输入法的默认拼音方案。
-    词库取自 Rime 朙月拼音，简体转换由 OpenCC 完成。
+    词库约 27 MB，随安装包分发，装到任何一台电脑上词条都一样。
 
 switches:
   - name: ascii_mode
@@ -65,8 +66,8 @@ speller:
     - derive/^([zcs])/$1h/
 
 translator:
-  dictionary: luna_pinyin
-  prism: luna_pinyin
+  dictionary: langyu
+  prism: langyu
   preedit_format:
     - xform/([nl])v/$1ü/
     - xform/([nl])ue/$1üe/

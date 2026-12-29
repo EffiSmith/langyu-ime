@@ -1,0 +1,27 @@
+# Rime dictionary
+# encoding: utf-8
+#
+# 狼语拼音 · 词库总表
+#
+# 字表与词库取自雾凇拼音（rime-ice，GNU GPL v3），按 GPLv3 随本程序一同分发。
+# 共约 27 MB 原始词条，装到任何一台电脑上都是同一套词，不依赖使用者本地是否
+# 装过其它输入法。
+#
+# 词条顺序决定权重：越靠前的重复词条权重越高。
+#   8105  —— 通用规范汉字表（单字底表）
+#   base  —— 基础词库（日常用词）
+#   ext   —— 扩展词库（书面语、成语、人名地名）
+#   others—— 杂项（单位、符号组合等）
+#
+# 想加自己的词：在本文件末尾按「词条<Tab>拼音<Tab>权重」追加，重新部署即可。
+
+---
+name: langyu
+version: "2026-12-29"
+sort: by_weight
+import_tables:
+  - cn_dicts/8105
+  - cn_dicts/base
+  - cn_dicts/ext
+  - cn_dicts/others
+...

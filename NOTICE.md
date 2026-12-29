@@ -1,6 +1,6 @@
 # NOTICE — 狼语输入法 (LangYu)
 
-**版本**：v1.5.5
+**版本**：v1.5.6
 **版权**：Copyright (C) 2026 EffiSmith
 **许可**：GNU General Public License v3.0（全文见 `LICENSE`）
 
@@ -58,7 +58,8 @@
 | `WeaselDeployer.console.exe` | 1 200 128 | 1 200 128 | **未改动**，上游原版，仅用作 `/deploy` 命令行部署器（用户看不到其界面） |
 | `WeaselDeployer.exe` | — | 39 424 | **非上游文件**，狼语自写的桩程序，双击时打开狼语工作台；源码见 `src/LangYu/Tools/WeaselDeployerStub.cs` |
 | `rime.dll`（Rime 引擎本体）、`WinSparkle.dll`、`WeaselLanguageProfile.ps1`、`dpi.txt`、`README.txt`、`start_service.bat`、`stop_service.bat` | — | 原样 | 未改动 |
-| `data\`（55 个文件，14.3 MB） | — | 原样 + 本项目方案 | Rime 上游输入方案与词典原样随包；另新增 `langyu_pinyin.schema.yaml` 并把 `default.yaml` 的 `schema_list` 收敛到它 |
+| `data\`（上游 55 个文件，14.3 MB） | — | 原样 + 本项目方案 | Rime 上游输入方案与词典原样随包；另新增 `langyu_pinyin.schema.yaml` 并把 `default.yaml` 的 `schema_list` 收敛到它 |
+| `data\cn_dicts\`（4 个文件，约 27 MB） | — | **非上游文件** | 通用拼音字表与词库（`8105` / `base` / `ext` / `others`），取自雾凇拼音 rime-ice，按 GPLv3 随包；`data\langyu.dict.yaml` 是本项目新写的词库总表，把这些表挂到 `langyu_pinyin` 方案下。**不随腾讯词库**（`tencent` 系列约 32 MB），也不随任何个人业务词库 |
 
 **不再随包的上游文件**：`WeaselSetup.exe`（上游设置程序，本产品用自己的工作台替代）、`uninstall.exe`（上游 NSIS 卸载器，本产品有自己的卸载程序）。
 
@@ -78,7 +79,7 @@ GPLv3 要求分发可执行文件时一并提供对应源码（Corresponding Sou
 
 获取方式：
 
-- **随安装包同目录提供**：`langyu-src-v1.5.5.zip`
+- **随安装包同目录提供**：`langyu-src-v1.5.6.zip`
 - **公开仓库**：`https://atomgit.com/gcw_8Mf8PeHV/langyu-ime`
 - 构建步骤见 `docs/构建说明.md` 与 `weasel-patch/README.md`
 
@@ -96,6 +97,7 @@ GPLv3 要求分发可执行文件时一并提供对应源码（Corresponding Sou
 | --- | --- | --- |
 | 小狼毫 / Weasel 0.18.0 | 输入法内核与 TSF 组件，**随包分发改造版** | GNU GPL v3 |
 | Rime 词库与 `opencc` 数据 | 拼音、笔画、仓颉词典与简繁转换 | GNU GPL v3 / 上游各数据文件自带许可 |
+| 雾凇拼音 rime-ice 字表与词库 | 随包分发的通用拼音词库（`cn_dicts\8105` / `base` / `ext` / `others`，约 27 MB） | GNU GPL v3（<https://github.com/iDvel/rime-ice>）。词库本身就是纯文本 YAML，属于其对应源码，随包与公开仓库内均可取得 |
 | Microsoft Edge WebView2 SDK | 工作台界面渲染 | 微软软件许可条款，随程序分发运行时 DLL |
 | 讯飞开放平台 · 语音听写（大模型） | 语音转文字（可选引擎） | 讯飞服务条款，需使用者自行申请密钥 |
 | OpenAI 兼容 /audio/transcriptions 服务 | 语音转文字（可选引擎） | 由使用者自行选择的服务商条款 |
