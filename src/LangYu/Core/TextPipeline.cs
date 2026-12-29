@@ -61,7 +61,7 @@ namespace LangYu
             foreach (Stage s in stages)
             {
                 try { text = s(text, ctx); }
-                catch { }
+                catch (Exception ex) { Paths.Log("文本管线阶段异常，已跳过：" + ex.Message); }
                 if (text == null) text = "";
             }
             return text;

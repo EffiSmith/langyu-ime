@@ -1157,9 +1157,10 @@ namespace LangYu
             {
                 long len = Pcm.Length;
                 if (len <= from) return new byte[0];
-                var arr = Pcm.ToArray();
-                var outArr = new byte[len - from];
-                Array.Copy(arr, from, outArr, 0, outArr.Length);
+                int n = (int)(len - from);
+                var outArr = new byte[n];
+                // 直接按区间拷贝，避免每次都 ToArray 复制整段已录音频（长录音下是 O(n²)）
+                Array.Copy(Pcm.GetBuffer(), from, outArr, 0, n);
                 return outArr;
             }
         }
@@ -1310,9 +1311,36 @@ namespace LangYu
             catch { return false; }
         }
 
-        public static void ToClipboard(string s)
+        // 剪贴板要求 STA 线程：语音识别在后台(MTA)线程收尾时直接调 Clipboard 会抛
+        // ThreadStateException 并被静默吞掉，导致“已复制”其实没复制。这里保证无论从哪个
+        // 线程调用都能写入，并返回是否成功，让调用方如实提示、不再谎报。
+        public static bool ToClipboard(string s)
         {
-            try { Clipboard.SetText(s); } catch { }
+            if (string.IsNullOrEmpty(s)) return false;
+            if (System.Threading.Thread.CurrentThread.GetApartmentState() == System.Threading.ApartmentState.STA)
+                return TrySetClipboard(s);
+            bool ok = false;
+            try
+            {
+                var t = new System.Threading.Thread(delegate { ok = TrySetClipboard(s); });
+                t.SetApartmentState(System.Threading.ApartmentState.STA);
+                t.IsBackground = true;
+                t.Start();
+                t.Join(3000);
+            }
+            catch { }
+            return ok;
+        }
+
+        // 剪贴板可能被其它进程短暂占用，重试几次再判失败
+        static bool TrySetClipboard(string s)
+        {
+            for (int i = 0; i < 5; i++)
+            {
+                try { Clipboard.SetText(s); return true; }
+                catch { System.Threading.Thread.Sleep(60); }
+            }
+            return false;
         }
     }
 
@@ -2470,8 +2498,9 @@ namespace LangYu
                     History.Add(text);
                     if (fromBench || cfg.OutputMode == "clipboard")
                     {
-                        Output.ToClipboard(text);
-                        hud.ShowDoneLabel(fromBench ? "已复制（工作台）" : "已复制", text);
+                        bool copied = Output.ToClipboard(text);
+                        if (copied) hud.ShowDoneLabel(fromBench ? "已复制（工作台）" : "已复制", text);
+                        else { Paths.Log("复制到剪贴板失败"); hud.ShowDoneLabel("复制失败，内容见历史", text); }
                     }
                     else
                     {
@@ -2482,9 +2511,9 @@ namespace LangYu
                         }
                         else
                         {
-                            Output.ToClipboard(text);
-                            Paths.Log("上屏失败，已转剪贴板");
-                            hud.ShowDoneLabel("没上屏，已复制", text);
+                            bool copied = Output.ToClipboard(text);
+                            Paths.Log(copied ? "上屏失败，已转剪贴板" : "上屏失败，转剪贴板也失败");
+                            hud.ShowDoneLabel(copied ? "没上屏，已复制" : "没上屏，复制也失败", text);
                         }
                     }
                 }
@@ -3003,8 +3032,8 @@ namespace LangYu
                 int idx;
                 if (int.TryParse(arg, out idx) && idx >= 0 && idx < hist.Count)
                 {
-                    Output.ToClipboard(hist[idx].Text);
-                    ToastJs("已复制到剪贴板");
+                    bool copied = Output.ToClipboard(hist[idx].Text);
+                    ToastJs(copied ? "已复制到剪贴板" : "复制失败，请重试");
                 }
                 return;
             }

@@ -258,6 +258,7 @@ namespace LangYu
                         return false;
                     }
                 }
+                dictCached = -1;   // 部署可能改了词库，让词库规模缓存下次重新统计
                 return true;
             }
             catch (Exception ex)

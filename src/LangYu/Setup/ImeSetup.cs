@@ -434,6 +434,39 @@ namespace LangYuSetup
             return locked.Count == 0 ? null : string.Join("、", locked.ToArray());
         }
 
+        // 判断已存在的二进制是不是本产品品牌化过的版本（含 UTF-16LE 的“狼语”）。
+        // 之前用「文件长度相等」判断：官方原件恰好等长时会被误判成自己的、跳过备份，
+        // 卸载时就还原不回官方原件了。这里改为扫描品牌标记，更可靠，也与 patch-strings 的改造一致。
+        static bool ContainsBrand(string path)
+        {
+            try
+            {
+                byte[] pat = new byte[] { 0xFC, 0x72, 0xED, 0x8B }; // “狼语” 的 UTF-16LE 字节
+                byte[] data;
+                using (var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+                {
+                    if (fs.Length > 32L * 1024 * 1024) return false; // 异常大文件不扫，保守当外部原件
+                    data = new byte[fs.Length];
+                    int off = 0;
+                    while (off < data.Length)
+                    {
+                        int n = fs.Read(data, off, data.Length - off);
+                        if (n <= 0) break;
+                        off += n;
+                    }
+                }
+                for (int i = 0; i <= data.Length - pat.Length; i++)
+                {
+                    if (data[i] != pat[0]) continue;
+                    bool ok = true;
+                    for (int k = 1; k < pat.Length; k++) { if (data[i + k] != pat[k]) { ok = false; break; } }
+                    if (ok) return true;
+                }
+                return false;
+            }
+            catch { return false; }
+        }
+
         /// <summary>
         /// 把 src 铺到 dst。
         /// 旧版这里的两个毛病：①只在"备份文件不存在"时才备份，升级第二次起会把已经替换过的
@@ -452,9 +485,12 @@ namespace LangYuSetup
                 if (File.Exists(dst))
                 {
                     string bk = Path.Combine(BackupDir, backupName);
-                    bool dstIsOurs = false;
-                    try { dstIsOurs = new FileInfo(dst).Length == new FileInfo(src).Length; } catch { }
-                    if (!dstIsOurs && !File.Exists(bk)) { File.Copy(dst, bk, true); }
+                    bool dstIsOurs = ContainsBrand(dst);
+                    if (!dstIsOurs && !File.Exists(bk))
+                    {
+                        try { File.Copy(dst, bk, true); }
+                        catch { /* 备份失败不阻断安装：后续若覆盖失败会登记重启后替换 */ }
+                    }
 
                     // 旧文件常被 GUI 进程映射着，改名后的目标名若与上次的 .replaced 撞车且删不掉，
                     // File.Move 会因目标已存在而失败 —— 这里每次用唯一名字，绝不复用 .replaced。
@@ -873,7 +909,9 @@ namespace LangYuSetup
             finally { try { if (tmp != null && File.Exists(tmp)) File.Delete(tmp); } catch { } }
         }
 
-        static string Esc(string path) { return path.Replace("\\", "\\\\"); }
+        // .reg 文件的 REG_SZ 字符串值里反斜杠不转义（对照 reg export 的原样输出：单反斜杠）。
+        // 早先这里把 \ 翻成 \\，会让导入后的 InstallDir/Sys32/SysWOW64 变成带双反斜杠的路径。
+        static string Esc(string path) { return path; }
 
         static void DeleteKey(string key)
         {
