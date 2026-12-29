@@ -1,15 +1,21 @@
 # NOTICE — 狼语输入法 (LangYu)
 
-**版本**：v1.5.13
+**版本**：v1.5.14
 **版权**：Copyright (C) 2026 EffiSmith
 **许可**：GNU General Public License v3.0（全文见 `LICENSE`）
 
 ---
 
-## 〇、v1.5.13 发布说明（仅 Windows 发布 + C++ 源码级右键菜单补丁归档）
+## 〇、v1.5.14 发布说明（双仓库发布 + 「检查新版本」切到 GitHub + 右键菜单 6/7 项如实描述）
+
+- **仓库**：主仓库迁到 GitHub `https://github.com/EffiSmith/langyu-ime`，AtomGit `https://atomgit.com/gcw_8Mf8PeHV/langyu-ime` 作为同步镜像，两处代码与 Release 附件保持一致（同一份 `langyu-src-v1.5.14.zip` 与 `langyu-setup-v1.5.14.exe`，SHA256 相同）。
+- **「检查新版本」入口**：从 AtomGit 发布页切到 GitHub 发布页 `https://github.com/EffiSmith/langyu-ime/releases`；仍为纯跳转，后台不发起任何网络请求。
+- **右键菜单口径修正**：v1.5.13 的本文写成「只保留重新部署一项」是旧描述，实际已是狼语 6 项（TSF 语言栏 7 项），本节下方的表述已按实测结果改写。
+
+## 〇-0、v1.5.13 发布说明（仅 Windows 发布 + C++ 源码级右键菜单补丁归档）
 
 - **发布范围**：本版仅发布 Windows 桌面版，**不发布安卓版本**；安装包与源码包均不含任何安卓组件或 APK 文件。
-- **安装包内的右键菜单**：输入法本体三件套（`WeaselServer.exe`、`weaselx64.dll`、`weasel.dll`）仍按本文第三节的「上游 0.18.0 官方二进制 + 二进制补丁脚本」可复现路径生成：`patch-menu.ps1` 已重写全部右键菜单资源（删除词典管理、资料同步、帮助文档、参加讨论、检查新版本等入口，只保留「重新部署」命令 ID `40002`），并将内嵌的 `https://rime.im/docs/`、`https://rime.im/discuss/`、`rime.github.io` 与 appcast 地址原地替换为 `about:blank`（补零至原长），链接已封死；`patch-strings.ps1` 将中文界面品牌串替换为「狼语」。
+- **安装包内的右键菜单**：输入法本体三件套（`WeaselServer.exe`、`weaselx64.dll`、`weasel.dll`）仍按本文第三节的「上游 0.18.0 官方二进制 + 二进制补丁脚本」可复现路径生成：`patch-menu.ps1` 已重写全部右键菜单资源：删除词典管理、资料同步、帮助文档、参加讨论、检查新版本五项入口，保留 6 项狼语菜单（设置 `40008` / 词库数据目录 `40007` / 程序安装目录 `40006` / 运行日志目录 `40016` / 重新部署 `40002` / 退出 `40001`，TSF 语言栏另含「重启输入服务」`40015`，共 7 项），简体 / 繁体 / 英文三份资源分别写入；已删除的五个命令 ID（`40010` `40012` `40009` `40004` `40003`）不再被菜单引用。同时将内嵌的 `https://rime.im/docs/`、`https://rime.im/discuss/`、`rime.github.io` 与 appcast 地址原地替换为 `about:blank`（补零至原长），链接已封死、上游自动更新通道一并失效；`patch-strings.ps1` 将中文界面品牌串替换为「狼语」。
 - **附带 C++ 源码级右键菜单补丁（`weasel-menu-patch/`）**：源码包内新增基于上游 tag `0.18.0` C++ 源码编写的右键菜单补丁（标准 `git diff --binary` 补丁、5 个修改后源文件原编码副本、可读 diff、编译与运行时验证报告、部署脚本）。该补丁在源码层面删除上述 5 项（ID `40010`/`40012`/`40009`/`40004`/`40003`），并同步注销服务端 `SetupMenuHandlers` 与 TSF `LanguageBar` 本地硬编码的 `rime.im/docs/`、`rime.im/discuss/` 打开逻辑，剩余菜单项改为「狼语设置 / 词库数据目录 / 程序安装目录 / 运行日志目录 / 重新部署 / 退出狼语」品牌文案，对 `WeaselServer` 托盘与 `WeaselTSF` 语言栏（简/繁/英三份资源）同时生效，含孤儿分隔线清理与空命令防护。已通过 `rc.exe` 资源编译、`cl.exe /std:c++17 /W4 /WX` 编译与 `LoadMenuW` 运行时断言测试（未在本版安装包中替换二进制，供从 C++ 源码完整编译时使用）。
 
 ## 〇-1、v1.5.12 修了什么（右击菜单清上游链接 + 评测 P0–P2 收尾）
@@ -139,8 +145,8 @@ GPLv3 要求分发可执行文件时一并提供对应源码（Corresponding Sou
 
 获取方式：
 
-- **随安装包同 Release 提供**：`langyu-src-v1.5.13.zip`（与安装程序放在同一个 AtomGit Release 附件中）
-- **公开仓库**：`https://atomgit.com/gcw_8Mf8PeHV/langyu-ime`
+- **随安装包同 Release 提供**：`langyu-src-v1.5.14.zip`（与安装程序放在同一个 Release 附件中）
+- **公开仓库**：主仓库 `https://github.com/EffiSmith/langyu-ime`；同步镜像 `https://atomgit.com/gcw_8Mf8PeHV/langyu-ime`
 - 构建步骤见 `docs/构建说明.md` 与 `weasel-patch/README.md`
 
 关于输入法本体的二进制：它们由"上游 0.18.0 发布二进制 + `weasel-patch\patch-strings.ps1` + `weasel-patch\patch-icons.ps1` + `weasel-patch\patch-menu.ps1`"得到，脚本、原始文件、上游源码三者齐备，任何人都可以复现或审计每一处改动。本项目**没有**在源码级重新编译上游（没有复现上游的 MinGW/Boost 构建环境），也不声称是源码编译产物。
@@ -184,4 +190,4 @@ GPLv3 要求分发可执行文件时一并提供对应源码（Corresponding Sou
 ## 七、联系
 
 - 作者：EffiSmith
-- 仓库：`https://atomgit.com/gcw_8Mf8PeHV/langyu-ime`
+- 仓库：`https://github.com/EffiSmith/langyu-ime`（主） / `https://atomgit.com/gcw_8Mf8PeHV/langyu-ime`（镜像）
