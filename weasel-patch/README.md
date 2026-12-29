@@ -22,9 +22,9 @@
 
 | 文件 | 上游大小 | 发布大小 | 改动 |
 | --- | --- | --- | --- |
-| `weaselx64.dll` | 1 076 736 | 1 110 016 | 品牌串替换（小狼毫→狼语）、内嵌图标组替换、右键菜单重写并清除 `rime.im` 链接 |
-| `weasel.dll`（32 位） | 935 424 | 968 704 | 同上 |
-| `WeaselServer.exe` | 2 232 320 | 2 265 600 | 品牌串替换、托盘/程序图标组替换、右键菜单重写并清除 appcast / `rime.im` 链接 |
+| `weaselx64.dll` | 1 076 736 | 1 110 528 | 品牌串替换（小狼毫→狼语）、内嵌图标组替换、右键菜单重写为狼语 6 项（TSF 7 项）并清除 `rime.im` 链接 |
+| `weasel.dll`（32 位） | 935 424 | 969 216 | 同上 |
+| `WeaselServer.exe` | 2 232 320 | 2 266 112 | 品牌串替换、托盘/程序图标组替换、右键菜单重写为狼语 6 项并清除 appcast / `rime.im` 链接 |
 | `WeaselDeployer.console.exe` | 1 200 128 | 1 200 128 | **未改**，上游原版，只当成命令行部署器用 `/deploy` |
 | `WeaselDeployer.exe` | — | 39 424 | **不是上游文件**，是狼语自己的桩程序，源码见 `src/LangYu/Tools/WeaselDeployerStub.cs` |
 
@@ -50,7 +50,7 @@
 | --- | --- |
 | `patch-strings.ps1` | 按 UTF-16LE 字节模式替换中文品牌串；替换串不长于原串，余位补 `0x0000`，不改文件结构 |
 | `patch-icons.ps1` | 用 `BeginUpdateResource / UpdateResource` 把 `assets\langyu.ico` 的 9 个尺寸写进 `RT_ICON` + `RT_GROUP_ICON` |
-| `patch-menu.ps1` | 重写右键菜单资源（只留「重新部署」命令 ID `40002`），并将二进制内 `rime.im` / `rime.github.io` 链接原地等长替换为 `about:blank` |
+| `patch-menu.ps1` | 重写右键菜单资源为狼语 6/7 项（删除上游命令 ID `40010` `40012` `40009` `40004` `40003`），并将二进制内 `rime.im` / `rime.github.io` 链接原地等长替换为 `about:blank` |
 | `build-ime.ps1` | 组装整个 `ime\` 目录：取原始件 → 依次跑上面三个补丁脚本 → 放桩程序 → 铺词库与方案 → 放注册表模板 → 自检 |
 
 `build-ime.ps1` 里任何上游原样件缺失都会**直接报错中止**，不会静默跳过后打出一个装上去不能用的包。

@@ -112,9 +112,9 @@
 
 | 文件 | 上游字节数 | 随包字节数 | 做了什么 |
 | --- | --- | --- | --- |
-| `weaselx64.dll`（64 位 TSF 组件） | 1 076 736 | 1 110 016 | UTF-16LE 品牌串替换（"小狼毫" → "狼语"）；新增一个 langid=0 的图标组遮蔽原图标组（原有图标组与 id 1–24 仍保留在文件里，外显图标取到的是新的狼耳图标）；右键菜单重写只留「重新部署」并清除 `rime.im` 链接（`patch-menu.ps1`） |
-| `weasel.dll`（32 位 TSF 组件） | 935 424 | 968 704 | 同上 |
-| `WeaselServer.exe`（输入法服务/托盘） | 2 232 320 | 2 265 600 | 品牌串替换；替换托盘与程序图标资源组；右键菜单只留「重新部署」，清除 appcast 与 `rime.im` 链接 |
+| `weaselx64.dll`（64 位 TSF 组件） | 1 076 736 | 1 110 528 | UTF-16LE 品牌串替换（"小狼毫" → "狼语"）；新增一个 langid=0 的图标组遮蔽原图标组（原有图标组与 id 1–24 仍保留在文件里，外显图标取到的是新的狼耳图标）；右键菜单重写为狼语 6 项（删除用户词典管理 / 用户资料同步 / 帮助文档 / 参加讨论 / 检查新版本）并清除 `rime.im` 链接（`patch-menu.ps1`） |
+| `weasel.dll`（32 位 TSF 组件） | 935 424 | 969 216 | 同上 |
+| `WeaselServer.exe`（输入法服务/托盘） | 2 232 320 | 2 266 112 | 品牌串替换；替换托盘与程序图标资源组；右键菜单重写为狼语 6 项，清除 appcast 与 `rime.im` 链接 |
 | `WeaselDeployer.console.exe` | 1 200 128 | 1 200 128 | **未改动**，上游原版，仅用作 `/deploy` 命令行部署器（用户看不到其界面） |
 | `WeaselDeployer.exe` | — | 39 424 | **非上游文件**，狼语自写的桩程序，双击时打开狼语工作台；源码见 `src/LangYu/Tools/WeaselDeployerStub.cs` |
 | `rime.dll`（Rime 引擎本体）、`WinSparkle.dll`、`WeaselLanguageProfile.ps1`、`dpi.txt`、`README.txt`、`start_service.bat`、`stop_service.bat` | — | 原样 | 未改动 |

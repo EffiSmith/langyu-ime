@@ -149,9 +149,9 @@ weasel-patch/              上游二进制补丁脚本与 pristine 原件
 
 可复现性说明（别把它理解成“安装包能逐字节复现”）：
 
-- **逐字节一致**：输入法本体的全部文件 —— `weaselx64.dll`（1 110 016 B）、`weasel.dll`（968 704 B）、`WeaselServer.exe`（2 265 600 B）、`rime.dll`、`WinSparkle.dll`、`data\` 整个目录。它们由 `weasel-patch\pristine\` 里的上游原样件跑 `patch-strings.ps1` + `patch-icons.ps1` + `patch-menu.ps1` 现场生成，SHA256 可对。
+- **逐字节一致**：输入法本体的全部文件 —— `weaselx64.dll`（1 110 528 B）、`weasel.dll`（969 216 B）、`WeaselServer.exe`（2 266 112 B）、`rime.dll`、`WinSparkle.dll`、`data\` 整个目录。它们由 `weasel-patch\pristine\` 里的上游原样件跑 `patch-strings.ps1` + `patch-icons.ps1` + `patch-menu.ps1` 现场生成，SHA256 可对。
 - **体积一致、字节不同**：`狼语输入法.exe`与部署器桩（39 424 B）。两次编译差 48 个字节（主程序）、18 个字节（桩），位置在 COFF 时间戳、程序集 MVID 及由 MVID 派生的 GUID，代码段完全相同——这是 `csc` 的必然行为，不代表内容有差异。
-- **会浮动**：`狼语输入法安装程序.exe` 发布版 22217216 B，重建通常浮动几百字节（ZIP 压缩流时间戳所致），来自 `payload.zip` 压缩流。
+- **会浮动**：`狼语输入法安装程序.exe` 发布版 22219264 B，重建通常浮动几百字节（ZIP 压缩流时间戳所致），来自 `payload.zip` 压缩流。
 - **前提**：`weasel-patch\pristine\` 必须完整（源码包里带齐了，删了就得从 Weasel 0.18.0 官方安装包补回，见 `weasel-patch\README.md` 的清单）。
 
 ---
