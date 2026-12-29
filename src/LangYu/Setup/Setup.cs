@@ -22,9 +22,9 @@
 using System;
 using System.Diagnostics;
 using System.Drawing;
-using System.Drawing.Drawing2D;
 using System.IO;
 using System.Reflection;
+using System.Security.Principal;
 using System.Threading;
 using System.Windows.Forms;
 using Microsoft.Win32;
@@ -37,30 +37,94 @@ namespace LangYuSetup
         static void Main(string[] args)
         {
             bool silent = Array.IndexOf(args, "/S") >= 0;
+            bool uninstall = Array.IndexOf(args, "/uninstall") >= 0;
+
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
+
+            // 装输入法要写 System32 和 HKLM，必须是管理员；不是就以管理员身份重启自己
+            if (!IsAdmin())
+            {
+                if (Elevate(silent, uninstall)) return;
+                if (!silent)
+                {
+                    MessageBox.Show(
+                        "安装狼语输入法需要管理员权限。\n\n" +
+                        "刚才的授权被取消了，安装没有进行。需要安装时再双击一次就好。",
+                        "狼语输入法", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                }
+                return;
+            }
+
+            if (uninstall)
+            {
+                string r = Installer.Uninstall(null);
+                if (silent) Console.WriteLine(r);
+                else
+                {
+                    MessageBox.Show(
+                        r == "ok" || r.StartsWith("ok|")
+                            ? "狼语输入法已卸载。\n\n你的设置和识别历史还在 %APPDATA%\\狼语输入法 里，\n要彻底清除可以自己删掉这个文件夹。"
+                            : r,
+                        "狼语输入法 卸载", MessageBoxButtons.OK,
+                        r.StartsWith("ok") ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
+                }
+                return;
+            }
+
             if (silent)
             {
-                string msg = Installer.Run(null);
-                Console.WriteLine(msg);
+                Console.WriteLine(Installer.Run(null));
                 return;
             }
             Application.Run(new SetupForm());
+        }
+
+        static bool IsAdmin()
+        {
+            try
+            {
+                using (var id = WindowsIdentity.GetCurrent())
+                {
+                    return new WindowsPrincipal(id).IsInRole(WindowsBuiltInRole.Administrator);
+                }
+            }
+            catch { return false; }
+        }
+
+        static bool Elevate(bool silent, bool uninstall)
+        {
+            try
+            {
+                var psi = new ProcessStartInfo(Application.ExecutablePath);
+                string a = "";
+                if (silent) a += "/S ";
+                if (uninstall) a += "/uninstall ";
+                psi.Arguments = a.Trim();
+                psi.Verb = "runas";
+                psi.UseShellExecute = true;
+                Process.Start(psi);
+                return true;
+            }
+            catch { return false; }
         }
     }
 
     static class Installer
     {
+        /// <summary>装到 Program Files：输入法组件要写系统目录，程序本身放同一棵树里更好管。</summary>
         public static string TargetDir
         {
             get
             {
                 return Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "狼语输入法");
+                    Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "狼语输入法");
             }
         }
 
+        public static string ImeDir { get { return Path.Combine(TargetDir, "ime"); } }
         public static string ExePath { get { return Path.Combine(TargetDir, "狼语输入法.exe"); } }
+        public static string UninstExe { get { return Path.Combine(TargetDir, "卸载狼语输入法.exe"); } }
 
         public static bool WebView2Ready()
         {
@@ -99,20 +163,17 @@ namespace LangYuSetup
             Action<int, string> p = progress != null ? progress : delegate { };
             try
             {
-                p(5, "正在结束旧版本…");
-                try
-                {
-                    foreach (var pr in Process.GetProcessesByName("狼语输入法"))
-                    {
-                        try { pr.Kill(); pr.WaitForExit(1500); } catch { }
-                    }
-                }
-                catch { }
+                p(3, "正在结束旧版本…");
+                KillByName("狼语输入法");
+                KillByName("WeaselServer");
 
-                p(15, "正在准备安装目录…");
+                p(8, "正在清理旧版目录…");
+                CleanOldInstall();
+
+                p(12, "正在准备安装目录…");
                 if (!Directory.Exists(TargetDir)) Directory.CreateDirectory(TargetDir);
 
-                p(30, "正在解压程序文件…");
+                p(16, "正在解压程序文件…");
                 var asm = Assembly.GetExecutingAssembly();
                 string resName = null;
                 foreach (string n in asm.GetManifestResourceNames())
@@ -130,14 +191,19 @@ namespace LangYuSetup
                     while ((n = s.Read(buf, 0, buf.Length)) > 0) f.Write(buf, 0, n);
                 }
 
-                p(55, "正在写入文件…");
+                p(24, "正在写入文件…");
                 ExtractZip(zip, TargetDir);
                 try { File.Delete(zip); } catch { }
 
-                p(75, "正在创建快捷方式…");
+                p(28, "正在安装输入法组件…");
+                string r = ImeSetup.Install(TargetDir, ImeDir, p);
+                if (!(r == "ok" || r.StartsWith("ok|"))) return r;
+                string note = r.Length > 3 ? r.Substring(3) : null;
+
+                p(94, "正在创建快捷方式…");
                 CreateShortcuts();
 
-                p(88, "正在注册开机启动…");
+                p(96, "正在注册开机启动…");
                 try
                 {
                     using (var k = Registry.CurrentUser.OpenSubKey(
@@ -150,13 +216,91 @@ namespace LangYuSetup
 
                 WriteUninstaller();
 
+                p(99, "正在启动狼语输入法…");
+                try
+                {
+                    var psi = new ProcessStartInfo(ExePath);
+                    psi.WorkingDirectory = TargetDir;
+                    psi.UseShellExecute = true;
+                    Process.Start(psi);
+                }
+                catch { }
+
                 p(100, "安装完成");
-                return "ok";
+                return note == null ? "ok" : "ok|" + note;
             }
             catch (Exception ex)
             {
                 return "安装失败：" + ex.Message;
             }
+        }
+
+        public static string Uninstall(Action<int, string> progress)
+        {
+            Action<int, string> p = progress != null ? progress : delegate { };
+            try
+            {
+                p(10, "正在结束程序…");
+                KillByName("狼语输入法");
+
+                p(25, "正在移除输入法组件…");
+                string r = ImeSetup.Uninstall(TargetDir, ImeDir, p);
+                if (!(r == "ok" || r.StartsWith("ok|"))) return r;
+                string note = r.Length > 3 ? r.Substring(3) : null;
+
+                p(80, "正在清理快捷方式和开机启动…");
+                try
+                {
+                    using (var k = Registry.CurrentUser.OpenSubKey(
+                        @"Software\Microsoft\Windows\CurrentVersion\Run", true))
+                    {
+                        if (k != null) { k.DeleteValue("狼语输入法", false); k.DeleteValue("WeaselServer", false); }
+                    }
+                }
+                catch { }
+                RemoveShortcuts();
+
+                p(90, "正在删除程序文件…");
+                try
+                {
+                    // 只删自己装的东西；用户配置在 %APPDATA%，不动
+                    if (Directory.Exists(TargetDir)) Directory.Delete(TargetDir, true);
+                }
+                catch { note = (note == null ? "" : note + "；") + "程序目录没能完全删除，可以手动删 " + TargetDir; }
+
+                return note == null ? "ok" : "ok|" + note;
+            }
+            catch (Exception ex)
+            {
+                return "卸载失败：" + ex.Message;
+            }
+        }
+
+        static void KillByName(string name)
+        {
+            try
+            {
+                foreach (var pr in Process.GetProcessesByName(name))
+                {
+                    try { pr.Kill(); pr.WaitForExit(2000); } catch { }
+                }
+            }
+            catch { }
+        }
+
+        /// <summary>旧版装在 %LOCALAPPDATA%\狼语输入法，新版搬进 Program Files，这里清掉旧的那份。</summary>
+        static void CleanOldInstall()
+        {
+            try
+            {
+                string old = Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "狼语输入法");
+                if (Directory.Exists(old) && !string.Equals(old, TargetDir, StringComparison.OrdinalIgnoreCase))
+                {
+                    try { Directory.Delete(old, true); } catch { }
+                }
+            }
+            catch { }
         }
 
         static void ExtractZip(string zip, string dir)
@@ -219,23 +363,34 @@ namespace LangYuSetup
             catch { }
         }
 
+        static void RemoveShortcuts()
+        {
+            try
+            {
+                string desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+                string sm = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "狼语输入法");
+                string[] files = new string[] { Path.Combine(desktop, "狼语输入法.lnk") };
+                foreach (string f in files) { try { if (File.Exists(f)) File.Delete(f); } catch { } }
+                try { if (Directory.Exists(sm)) Directory.Delete(sm, true); } catch { }
+            }
+            catch { }
+        }
+
         static void WriteUninstaller()
         {
             try
             {
+                // 把安装程序复制一份当卸载器：它认 /uninstall，会自己提权
+                try { File.Copy(Application.ExecutablePath, UninstExe, true); } catch { }
+
                 string bat = Path.Combine(TargetDir, "卸载狼语输入法.bat");
                 var sb = new System.Text.StringBuilder();
                 sb.AppendLine("@echo off");
                 sb.AppendLine("chcp 65001 >nul");
-                sb.AppendLine("echo 正在卸载狼语输入法…");
-                sb.AppendLine("taskkill /f /im \"狼语输入法.exe\" >nul 2>nul");
-                sb.AppendLine("reg delete \"HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run\" /v \"狼语输入法\" /f >nul 2>nul");
-                sb.AppendLine("del /f /q \"%USERPROFILE%\\Desktop\\狼语输入法.lnk\" >nul 2>nul");
-                sb.AppendLine("del /f /q \"%APPDATA%\\Microsoft\\Windows\\Start Menu\\Programs\\狼语输入法\\狼语输入法.lnk\" >nul 2>nul");
-                sb.AppendLine("rd /s /q \"%APPDATA%\\Microsoft\\Windows\\Start Menu\\Programs\\狼语输入法\" >nul 2>nul");
-                sb.AppendLine("cd /d \"%TEMP%\"");
-                sb.AppendLine("rd /s /q \"" + TargetDir + "\" >nul 2>nul");
-                sb.AppendLine("echo 已卸载（配置和历史保留在 %APPDATA%\\狼语输入法，如需彻底清除请手动删除）");
+                sb.AppendLine("echo 正在卸载狼语输入法，会弹一次管理员确认…");
+                sb.AppendLine("copy /y \"" + UninstExe + "\" \"%TEMP%\\langyu_uninst.exe\" >nul");
+                sb.AppendLine("powershell -NoProfile -ExecutionPolicy Bypass -Command \"Start-Process '%TEMP%\\langyu_uninst.exe' -ArgumentList '/uninstall' -Verb RunAs -Wait\"");
+                sb.AppendLine("echo 卸载流程已结束。");
                 sb.AppendLine("pause");
                 File.WriteAllText(bat, sb.ToString(), System.Text.Encoding.UTF8);
             }
@@ -258,7 +413,7 @@ namespace LangYuSetup
             FormBorderStyle = FormBorderStyle.FixedSingle;
             MaximizeBox = false;
             StartPosition = FormStartPosition.CenterScreen;
-            ClientSize = new Size(520, 300);
+            ClientSize = new Size(520, 320);
             BackColor = Color.White;
             Font = new Font("Microsoft YaHei UI", 9F);
 
@@ -273,16 +428,17 @@ namespace LangYuSetup
             sub.ForeColor = Color.FromArgb(120, 128, 145);
             sub.SetBounds(36, 72, 380, 24);
 
-            lInfo.Text = "点开始安装，会装到当前账户下，不需要管理员权限。";
+            lInfo.Text = "会装到 C:\\Program Files\\狼语输入法，装完在 Win+Space 里能选到“狼语输入法”打拼音。\n" +
+                         "需要管理员授权，会弹一次确认。";
             lInfo.ForeColor = Color.FromArgb(90, 100, 120);
-            lInfo.SetBounds(36, 108, 450, 24);
+            lInfo.SetBounds(36, 104, 450, 44);
 
-            bar.SetBounds(36, 138, 448, 8);
+            bar.SetBounds(36, 156, 448, 8);
             bar.Style = ProgressBarStyle.Continuous;
 
             lHint.Text = "";
             lHint.ForeColor = Color.FromArgb(120, 128, 145);
-            lHint.SetBounds(36, 152, 448, 24);
+            lHint.SetBounds(36, 170, 448, 24);
 
             btnGo.Text = "开始安装";
             btnGo.Font = new Font("Microsoft YaHei UI", 10F, FontStyle.Bold);
@@ -290,15 +446,15 @@ namespace LangYuSetup
             btnGo.BackColor = Color.FromArgb(77, 107, 254);
             btnGo.FlatStyle = FlatStyle.Flat;
             btnGo.FlatAppearance.BorderSize = 0;
-            btnGo.SetBounds(36, 200, 150, 42);
-            btnGo.Click += delegate { StartInstall(); };
+            btnGo.SetBounds(36, 208, 150, 42);
+            btnGo.Click += OnInstallClick;
 
             btnClose.Text = "退出";
             btnClose.ForeColor = Color.FromArgb(90, 100, 120);
             btnClose.BackColor = Color.FromArgb(244, 246, 251);
             btnClose.FlatStyle = FlatStyle.Flat;
             btnClose.FlatAppearance.BorderSize = 0;
-            btnClose.SetBounds(198, 200, 90, 42);
+            btnClose.SetBounds(198, 208, 90, 42);
             btnClose.Click += delegate { Close(); };
 
             Controls.AddRange(new Control[] { lTitle, sub, lInfo, bar, lHint, btnGo, btnClose });
@@ -308,7 +464,7 @@ namespace LangYuSetup
                          "安装目录内附 LICENSE 与 NOTICE.md，源码随安装包提供。";
             legal.Font = new Font("Microsoft YaHei UI", 8F);
             legal.ForeColor = Color.FromArgb(150, 158, 172);
-            legal.SetBounds(36, 254, 460, 34);
+            legal.SetBounds(36, 264, 460, 34);
             Controls.Add(legal);
         }
 
@@ -332,7 +488,7 @@ namespace LangYuSetup
 
             btnGo.Enabled = false;
             btnClose.Enabled = false;
-            lInfo.Text = "正在安装，请稍等…";
+            lInfo.Text = "正在安装，请稍等（首次要生成词库，可能一两分钟）…";
 
             var th = new Thread(delegate()
             {
@@ -352,25 +508,32 @@ namespace LangYuSetup
                 {
                     BeginInvoke(new Action(delegate()
                     {
-                        if (result == "ok")
+                        bool ok = result == "ok" || result.StartsWith("ok|");
+                        if (ok)
                         {
                             bar.Value = 100;
-                            lHint.Text = "安装完成，马上启动";
-                            lInfo.Text = "以后在桌面、开始菜单点“狼语输入法”就能打开工作台；\n" +
-                                         "在任何输入框里按一下 Alt（左边右边都行）说一句，说完再按一下就上屏；\n" +
-                                         "不想说了点浮条上的「停止」，浮条可以拖到顺手的地方，位置会记住。";
+                            lHint.Text = "安装完成";
+                            string extra = result.Length > 3 ? "\n\n⚠ " + result.Substring(3) : "";
+                            lInfo.Text = "装好了。\n" +
+                                         "① 按 Win+Space（或点任务栏右下角）切到“狼语输入法”就能打拼音；\n" +
+                                         "② 在任何输入框里按一下右 Alt 说一句，说完再按一下就上屏；\n" +
+                                         "③ 桌面点“狼语输入法”可以打开工作台调设置。" +
+                                         extra;
                             btnGo.Text = "完成";
                             btnGo.Enabled = true;
                             btnClose.Enabled = true;
-                            btnGo.Click -= OnGoClick;
-                            btnGo.Click += OnGoClick;
+                            btnGo.Click -= OnInstallClick;
+                            btnGo.Click += OnFinishClick;
                         }
                         else
                         {
                             lInfo.Text = result;
                             lHint.Text = "";
+                            btnGo.Text = "重试";
                             btnGo.Enabled = true;
                             btnClose.Enabled = true;
+                            btnGo.Click -= OnFinishClick;
+                            btnGo.Click += OnInstallClick;
                         }
                     }));
                 }
@@ -380,9 +543,20 @@ namespace LangYuSetup
             th.Start();
         }
 
-        void OnGoClick(object sender, EventArgs e)
+        void OnInstallClick(object sender, EventArgs e)
         {
-            try { Process.Start(Installer.ExePath, "--workbench"); }
+            StartInstall();
+        }
+
+        void OnFinishClick(object sender, EventArgs e)
+        {
+            try
+            {
+                var psi = new ProcessStartInfo(Installer.ExePath);
+                psi.WorkingDirectory = Installer.TargetDir;
+                psi.UseShellExecute = true;
+                Process.Start(psi);
+            }
             catch { }
             Close();
         }
