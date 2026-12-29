@@ -1,0 +1,31 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.6.0.schema.json
+PackageIdentifier: EffiSmith.LangYu
+PackageVersion: 1.5.14
+PackageLocale: zh-CN
+Publisher: EffiSmith
+PublisherUrl: https://github.com/EffiSmith
+PublisherSupportUrl: https://github.com/EffiSmith/langyu-ime/issues
+PackageName: 狼语输入法
+PackageUrl: https://github.com/EffiSmith/langyu-ime
+License: GPL-3.0
+LicenseUrl: https://github.com/EffiSmith/langyu-ime/blob/main/LICENSE
+Copyright: Copyright (C) 2026 EffiSmith
+ShortDescription: Windows 中文输入法，双引擎语音听写直进光标，无账号无遥测
+Description: |-
+  狼语输入法是面向 Windows 10/11 x64 的中文输入法：按住 Alt 说话，识别结果直接送进当前光标位置，不用切窗口。
+  语音识别支持讯飞听写（流式）与任何 OpenAI 兼容的转写接口；候选词沿用 Rime 的用户词典机制，常用的字自动靠前。
+  配置、密钥与历史全部只落本机，密钥用 Windows DPAPI 加密，不收集任何使用数据。
+  本项目是 Weasel / Rime（GPLv3）的衍生作品：输入法内核沿用上游，界面与语音层为独立实现，右键菜单已改为狼语品牌并删除了上游入口。
+Moniker: langyu
+Tags:
+  - ime
+  - input-method
+  - chinese
+  - pinyin
+  - voice-typing
+  - speech-to-text
+  - rime
+  - weasel
+ReleaseNotesUrl: https://github.com/EffiSmith/langyu-ime/releases/tag/v1.5.14
+ManifestType: defaultLocale
+ManifestVersion: 1.6.0

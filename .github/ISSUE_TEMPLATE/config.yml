@@ -1,0 +1,11 @@
+blank_issues_enabled: true
+contact_links:
+  - name: 安装与使用说明
+    url: https://github.com/EffiSmith/langyu-ime/blob/main/docs/安装与使用说明.md
+    about: 先看这里：装不上、找不到输入法、首次部署没候选，多半已有答案
+  - name: 构建说明（想自己从源码编译）
+    url: https://github.com/EffiSmith/langyu-ime/blob/main/docs/构建说明.md
+    about: csc 一键构建、WebView2 依赖、补丁脚本的用法都在这里
+  - name: 安全与合规评估
+    url: https://github.com/EffiSmith/langyu-ime/blob/main/NOTICE.md
+    about: 是否联网、密钥怎么存、GPLv3 对应源码在哪，逐条写在 NOTICE 里

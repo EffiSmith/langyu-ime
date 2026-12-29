@@ -2,6 +2,8 @@
 
 A Chinese input method for Windows with **built-in dual-engine voice dictation** (iFlytek Spark ASR / any OpenAI-compatible transcription API). It is a derivative work built on the Weasel (小狼毫) distribution lineage, with its own C# front end, WebView2 workbench and modular recognition pipeline.
 
+![LangYu IME](docs/promo/png/hero-16x9.png)
+
 - Author: EffiSmith
 - License: [GPLv3](LICENSE)
 - Derivative-work notice: [NOTICE.md](NOTICE.md) (Chinese)
@@ -163,6 +165,14 @@ Reproducibility (do not read this as “the installer is byte-identical”):
 - **Same size, different bytes**: `狼语输入法.exe` and the deployer stub (39,424 B) — 48 and 18 bytes of COFF timestamp / assembly MVID drift; code sections are identical.
 - **Drifts**: the installer (22,220,800 B) moves by a few hundred bytes because of ZIP stream timestamps.
 - **Prerequisite**: `weasel-patch\pristine\` must be intact (the source archive includes it; see `weasel-patch\README.md`).
+
+---
+
+## If it helps you
+
+- **Star the repo** — the ⭐ in the top-right corner is how a niche tool like this reaches anyone at all
+- **Report a problem** — “installed but no candidates show up”, “voice text doesn't insert”, that kind of report is the most useful; open an [issue](https://github.com/EffiSmith/langyu-ime/issues/new/choose)
+- **Share it** — `docs/promo/` holds four portrait posters and one landscape hero image, free to reuse in posts or video covers
 
 ---
 

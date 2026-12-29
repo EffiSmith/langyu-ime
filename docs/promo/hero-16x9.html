@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>狼语输入法 · LangYu IME</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html,body { width:1600px; height:900px; }
+  body {
+    font-family:"Microsoft YaHei UI","Microsoft YaHei","Segoe UI",sans-serif;
+    background:#FFFFFF; color:#12222B; overflow:hidden; position:relative;
+  }
+  .grid {
+    position:absolute; inset:0;
+    background-image:linear-gradient(#EEF3F4 1px,transparent 1px),linear-gradient(90deg,#EEF3F4 1px,transparent 1px);
+    background-size:80px 80px; opacity:.75;
+  }
+  .glow {
+    position:absolute; right:-160px; top:-200px; width:900px; height:900px; border-radius:50%;
+    background:radial-gradient(circle at 50% 50%, #E3F0F1 0%, rgba(227,240,241,0) 62%);
+  }
+  .wrap { position:relative; padding:96px 88px; height:100%; display:flex; flex-direction:column; justify-content:space-between; }
+  .brand { display:flex; align-items:center; gap:20px; }
+  .mark {
+    width:64px; height:64px; border-radius:18px; background:#123E48;
+    display:flex; align-items:center; justify-content:center;
+    color:#fff; font-size:30px; font-weight:700; letter-spacing:1px;
+  }
+  .brand-t { font-size:26px; font-weight:600; letter-spacing:.5px; }
+  .brand-s { font-size:16px; color:#6D8790; letter-spacing:2px; margin-top:4px; }
+  h1 { font-size:82px; line-height:1.12; font-weight:700; letter-spacing:-1px; }
+  h1 em { font-style:normal; color:#12707F; }
+  .sub { margin-top:28px; font-size:27px; line-height:1.55; color:#3E5A64; max-width:900px; }
+  .chips { display:flex; gap:16px; margin-top:44px; }
+  .chip {
+    padding:14px 24px; border-radius:999px; font-size:20px; color:#123E48;
+    background:#EEF6F7; border:1px solid #D5E7E9;
+  }
+  .foot { display:flex; align-items:flex-end; justify-content:space-between; }
+  .meta { font-size:19px; color:#7A939B; letter-spacing:.5px; line-height:1.9; }
+  .meta b { color:#123E48; font-weight:600; }
+  .pill {
+    padding:16px 30px; border-radius:14px; background:#123E48; color:#fff;
+    font-size:20px; letter-spacing:.5px;
+  }
+  .pill span { color:#8FD3DC; }
+</style>
+</head>
+<body>
+  <div class="grid"></div>
+  <div class="glow"></div>
+  <div class="wrap">
+    <div class="brand">
+      <div class="mark">狼</div>
+      <div>
+        <div class="brand-t">狼语输入法</div>
+        <div class="brand-s">LANGYU IME</div>
+      </div>
+    </div>
+
+    <div>
+      <h1>按住 <em>Alt</em>，<br>说话即成字</h1>
+      <div class="sub">Windows 中文输入法，双引擎语音听写直进光标；候选词会记住你常用的位置。</div>
+      <div class="chips">
+        <div class="chip">讯飞听写 · 流式</div>
+        <div class="chip">OpenAI 兼容 · 整段上传</div>
+        <div class="chip">无账号 · 无遥测</div>
+        <div class="chip">本地 DPAPI 加密</div>
+      </div>
+    </div>
+
+    <div class="foot">
+      <div class="meta">
+        <b>Windows 10 / 11 x64</b> · 单文件安装 · 与官方小狼毫可共存<br>
+        GPLv3 开源 · 派生自 Weasel / Rime · 右键菜单已全部狼语化
+      </div>
+      <div class="pill">github.com/<span>EffiSmith/langyu-ime</span></div>
+    </div>
+  </div>
+</body>
+</html>

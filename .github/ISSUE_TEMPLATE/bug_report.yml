@@ -1,0 +1,72 @@
+name: 问题反馈 / Bug report
+description: 装完打不出字、候选不出现、语音上屏失败、右键菜单不对等
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢反馈。这类输入法问题**九成和安装环境有关**，请把下面几项填全，否则很难定位。
+  - type: input
+    id: version
+    attributes:
+      label: 版本
+      description: 安装包文件名或工作台「设置」里显示的版本号
+      placeholder: langyu-setup-v1.5.14.exe
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: 系统
+      options:
+        - Windows 11 x64
+        - Windows 10 x64
+        - Windows 10/11 ARM64（当前不提供 ARM 构建）
+        - 其它
+    validations:
+      required: true
+  - type: input
+    id: coexist
+    attributes:
+      label: 是否同时装了官方小狼毫 / 其它 Rime 前端
+      placeholder: 例如「装了官方 Weasel 0.18.0」或「之前装过雾凇拼音」
+  - type: dropdown
+    id: symptom
+    attributes:
+      label: 现象
+      options:
+        - 装完 Win+Space 里找不到「狼语输入法」
+        - 能切到狼语，但打字没有候选窗
+        - 有候选窗，但选词后上屏的字不对
+        - 按 Alt 说话没反应
+        - 说话后识别出文字，但没有上屏
+        - 右键菜单不是狼语那几项 / 还能看到上游菜单
+        - 安装器报错或卡住
+        - 其它
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      description: 尽量具体：「开机后第一次切换就……」比「有时候不行」有用得多
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: 日志与截图
+      description: |
+        日志位置（任选能拿到的）：
+        - `%APPDATA%\狼语输入法\` 下的日志文件
+        - `%APPDATA%\Rime\` 下的 `rime.log`
+        - 安装器报错截图、右键菜单截图
+      render: text
+  - type: checkboxes
+    id: confirm
+    attributes:
+      label: 自查
+      options:
+        - label: 我已确认这不是「没部署完」（安装后首次部署约需 30 秒到 2 分钟，词库编译期间没有候选）
+          required: false

@@ -1,0 +1,31 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.locale.1.6.0.schema.json
+PackageIdentifier: EffiSmith.LangYu
+PackageVersion: 1.5.14
+PackageLocale: en-US
+Publisher: EffiSmith
+PublisherUrl: https://github.com/EffiSmith
+PublisherSupportUrl: https://github.com/EffiSmith/langyu-ime/issues
+PackageName: LangYu IME
+PackageUrl: https://github.com/EffiSmith/langyu-ime
+License: GPL-3.0
+LicenseUrl: https://github.com/EffiSmith/langyu-ime/blob/main/LICENSE
+Copyright: Copyright (C) 2026 EffiSmith
+ShortDescription: Chinese input method for Windows with dual-engine voice dictation that types straight into the cursor.
+Description: |-
+  LangYu IME is a Chinese input method for Windows 10/11 x64. Hold Alt, speak, and the recognised text is inserted at the cursor without switching windows.
+  Voice input supports iFlytek Spark ASR (streaming) and any OpenAI-compatible transcription endpoint. Candidates use Rime's user dictionary, so the characters you pick move up.
+  Config, keys and history stay on the local machine; keys are encrypted with Windows DPAPI and nothing is collected.
+  This is a derivative work of Weasel / Rime (GPLv3): the IME core comes from upstream, the UI and voice layers are independent, and the context menus are rebranded with the upstream entries removed.
+Moniker: langyu
+Tags:
+  - ime
+  - input-method
+  - chinese
+  - pinyin
+  - voice-typing
+  - speech-to-text
+  - rime
+  - weasel
+ReleaseNotesUrl: https://github.com/EffiSmith/langyu-ime/releases/tag/v1.5.14
+ManifestType: locale
+ManifestVersion: 1.6.0

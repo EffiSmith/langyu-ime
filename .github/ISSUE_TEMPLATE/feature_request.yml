@@ -1,0 +1,36 @@
+name: 功能建议 / Feature request
+description: 想要的能力、皮肤、词库、引擎支持
+title: "[Feature] "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: scene
+    attributes:
+      label: 你想解决的实际场景
+      description: 先说场景，再说功能。例如「在钉钉里连续记会议纪要，一句话要按两次 Alt」比「希望优化热键」有用
+    validations:
+      required: true
+  - type: textarea
+    id: expect
+    attributes:
+      label: 期望的效果
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: 涉及哪块
+      options:
+        - 语音输入（热键、上屏、识别质量）
+        - 文本管线（标点、中英边界）
+        - 工作台界面
+        - 词库与输入方案
+        - 皮肤
+        - 安装与卸载
+        - 其它
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: 你目前是怎么绕过去的

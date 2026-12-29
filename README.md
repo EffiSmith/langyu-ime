@@ -2,10 +2,13 @@
 
 面向 Windows 的中文输入法，内置**双引擎语音输入**（讯飞听写 / OpenAI 兼容协议），基于小狼毫（Weasel）分发形态改造，采用独立的前端工作台与模块化的识别管线。
 
+![狼语输入法](docs/promo/png/hero-16x9.png)
+
 - 作者：EffiSmith
 - 许可：[GPLv3](LICENSE)
 - 派生声明：[NOTICE.md](NOTICE.md)
 - English：[README.en.md](README.en.md)
+- 下载：[Releases](https://github.com/EffiSmith/langyu-ime/releases)
 
 ---
 
@@ -154,6 +157,14 @@ weasel-patch/              上游二进制补丁脚本与 pristine 原件
 - **体积一致、字节不同**：`狼语输入法.exe`与部署器桩（39 424 B）。两次编译差 48 个字节（主程序）、18 个字节（桩），位置在 COFF 时间戳、程序集 MVID 及由 MVID 派生的 GUID，代码段完全相同——这是 `csc` 的必然行为，不代表内容有差异。
 - **会浮动**：`狼语输入法安装程序.exe` 发布版 22220800 B，重建通常浮动几百字节（ZIP 压缩流时间戳所致），来自 `payload.zip` 压缩流。
 - **前提**：`weasel-patch\pristine\` 必须完整（源码包里带齐了，删了就得从 Weasel 0.18.0 官方安装包补回，见 `weasel-patch\README.md` 的清单）。
+
+---
+
+## 如果它帮到你
+
+- **点个 Star**：仓库右上角的 ⭐ 是这类小众工具唯一能被更多人看到的途径
+- **报个问题**：装完打不出字、候选不出现、语音上屏失败，这类反馈最有用，请走 [Issue](https://github.com/EffiSmith/langyu-ime/issues/new/choose)
+- **拿去分享**：`docs/promo/` 下有 4 张竖版介绍图和 1 张横版首图，可直接用于帖子或视频封面
 
 ---
 
