@@ -1,12 +1,18 @@
 # NOTICE — 狼语输入法 (LangYu)
 
-**版本**：v1.5.12
+**版本**：v1.5.13
 **版权**：Copyright (C) 2026 EffiSmith
 **许可**：GNU General Public License v3.0（全文见 `LICENSE`）
 
 ---
 
-## 〇、v1.5.12 修了什么（右击菜单清上游链接 + 评测 P0–P2 收尾）
+## 〇、v1.5.13 发布说明（仅 Windows 发布 + C++ 源码级右键菜单补丁归档）
+
+- **发布范围**：本版仅发布 Windows 桌面版，**不发布安卓版本**；安装包与源码包均不含任何安卓组件或 APK 文件。
+- **安装包内的右键菜单**：输入法本体三件套（`WeaselServer.exe`、`weaselx64.dll`、`weasel.dll`）仍按本文第三节的「上游 0.18.0 官方二进制 + 二进制补丁脚本」可复现路径生成：`patch-menu.ps1` 已重写全部右键菜单资源（删除词典管理、资料同步、帮助文档、参加讨论、检查新版本等入口，只保留「重新部署」命令 ID `40002`），并将内嵌的 `https://rime.im/docs/`、`https://rime.im/discuss/`、`rime.github.io` 与 appcast 地址原地替换为 `about:blank`（补零至原长），链接已封死；`patch-strings.ps1` 将中文界面品牌串替换为「狼语」。
+- **附带 C++ 源码级右键菜单补丁（`weasel-menu-patch/`）**：源码包内新增基于上游 tag `0.18.0` C++ 源码编写的右键菜单补丁（标准 `git diff --binary` 补丁、5 个修改后源文件原编码副本、可读 diff、编译与运行时验证报告、部署脚本）。该补丁在源码层面删除上述 5 项（ID `40010`/`40012`/`40009`/`40004`/`40003`），并同步注销服务端 `SetupMenuHandlers` 与 TSF `LanguageBar` 本地硬编码的 `rime.im/docs/`、`rime.im/discuss/` 打开逻辑，剩余菜单项改为「狼语设置 / 词库数据目录 / 程序安装目录 / 运行日志目录 / 重新部署 / 退出狼语」品牌文案，对 `WeaselServer` 托盘与 `WeaselTSF` 语言栏（简/繁/英三份资源）同时生效，含孤儿分隔线清理与空命令防护。已通过 `rc.exe` 资源编译、`cl.exe /std:c++17 /W4 /WX` 编译与 `LoadMenuW` 运行时断言测试（未在本版安装包中替换二进制，供从 C++ 源码完整编译时使用）。
+
+## 〇-1、v1.5.12 修了什么（右击菜单清上游链接 + 评测 P0–P2 收尾）
 
 | 问题 | 现象 | v1.5.12 的处理 |
 |---|---|---|
@@ -127,13 +133,13 @@ GPLv3 要求分发可执行文件时一并提供对应源码（Corresponding Sou
 
 | 部分 | 内容 |
 | --- | --- |
-| 1. 本项目源码 | 全部 C# 源码、HTML 界面、构建脚本、`weasel-patch\` 补丁脚本、`LICENSE`、本 `NOTICE.md` |
+| 1. 本项目源码 | 全部 C# 源码、HTML 界面、构建脚本、`weasel-patch\` 补丁脚本、`weasel-menu-patch\` C++ 源码级右键菜单补丁包、`LICENSE`、本 `NOTICE.md` |
 | 2. 上游 0.18.0 源码 | <https://github.com/rime/weasel/tree/0.18.0> |
 | 3. 上游原始文件 | 源码包 `weasel-patch\pristine\` 内：4 个待改造的二进制、`rime.dll` / `WinSparkle.dll` 等原样件、`LICENSE.txt`，以及整套 `data\` 词库（54 个文件，14.3 MB）。用于逐字节比对、作为补丁输入，也保证评审者不装官方小狼毫就能把安装包重建出来 |
 
 获取方式：
 
-- **随安装包同目录提供**：`langyu-src-v1.5.12.zip`
+- **随安装包同 Release 提供**：`langyu-src-v1.5.13.zip`（与安装程序放在同一个 AtomGit Release 附件中）
 - **公开仓库**：`https://atomgit.com/gcw_8Mf8PeHV/langyu-ime`
 - 构建步骤见 `docs/构建说明.md` 与 `weasel-patch/README.md`
 

@@ -1,0 +1,309 @@
+diff --git a/WeaselServer/WeaselServer.rc b/WeaselServer/WeaselServer.rc
+index 53fcadd45ddf3bd25a067c053c65aefe67d366fe..e98e045fc7b65946af12da2ee1cd8135a3495bbe 100644
+GIT binary patch
+delta 473
+zcmbQRiSf_^#trA>xqTQC8S)s?86p`<C*PF!<oHwcwtHW9Uj1YPADzhtW-*fw_*)5|
+z?VcQ0keZkLt}HZOfkA^ojlp^HLNnLN8A=WuozX`-K;o14`6*1kpp?OLq2H(DY3lWO
+zu%Mi!!Q=qTj>&gaZ6+6pu}prTBr{pS#)1W8&E&iw6OiEM2Af5Uo82^0c(J%<UYBmy
+ztY{S1#C5HXJKi%h^<5duWK`GKaq-7@M&AXxhh;L{J>SDY?&;|Q3*vUqye=g7`0%4U
+zg%>HH7!)SU`<R3MQl(%93Zcn<zFgccz@RJvVg&}b$&!BhVEGIs8$nNC02hO0au{;J
+zvYY+1CnuPzO#Y)}!{Nh_4-EcdhRJf4M!*19n>;}|hc$>Hl_6#F?Lcd!Kr<0_WvF1t
+Z1RA8kfaI9Txk38C5M02x*(u~43joW>q;3EJ
+
+delta 1194
+zcmbtUO=uHA82th@VyX?HO+k!tvH?xBtyN)F3_;oat=gExgc^mkCT<g()P^+$ix&?<
+zWmC2IdC^l81ieLjD@C*(JSkq(-aPg0$%7}q+1*%Zun~ILWoGt$Z{GK2-mWw(3vVpV
+z&-=PZL4m7qlin5l5teQEP)UBRysbaIf(O}A9A_z~0KS>y`A_v*$!E8%H3mM|4<S6l
+z{CHY+?~y@*G>pLroPjt!Q3%sGOye}Z?{_{D`g(bJ=>8LBXId#6<#D}yoVmAU2`F(O
+zHrROwN6sm~;wQ5PP9oeP65+y2(E#4@bXkqB_`oxSUu1@>o`7vl`95YYGhrCxf@UAe
+zy-Lj~g_6M%BbGtVvV9a}I0v#R%)WB5k$PEQsvEGgE!d6-T!0j0VC1i`ccryrQ;Deq
+zMFX2@33Eyiqi!Xl%|HS|<Ukt2<_5Sb1jwXB7cBfvE>^ukdz;@UbiW6+4StLHoVEqO
+z#r((l|MOea{SI#GcQA|1s1K|CHvK3J&*wGnIelt*Ue-N-JlVnX59E1|_D$>T`SZ!G
+zd!7*Qwt0?XM5Jb{{Bj=?=*X@^0c!M~h8vUx6=s3K6pi?-NXbxXu3viag8&2g+H+uU
+zh;CA+i|@_o!Q$oDh^j^pqm@}AE|`=&2)jwhh9GpWS5Dxr=wZw;H;;fLL1Ly!luBGv
+z#4&*{qDDaIRB$+E?V&Y7RA@&ooKDAw3E`eS#uE-zbK8F<!V#fb6=rm9-ZIaG&flI1
+yzXT;BEkK#;(CZjgR?S`&>U2FTy}0agZJHHJ2rcp{O3P(bz5K`HTKp-etbYK-?>T`0
+
+diff --git a/WeaselServer/WeaselServerApp.cpp b/WeaselServer/WeaselServerApp.cpp
+index 5546c69..49ae5aa 100644
+--- a/WeaselServer/WeaselServerApp.cpp
++++ b/WeaselServer/WeaselServerApp.cpp
+@@ -75,19 +75,8 @@ void WeaselServerApp::SetupMenuHandlers() {
+   m_server.AddMenuHandler(
+       ID_WEASELTRAY_SETTINGS,
+       std::bind(execute, dir / L"WeaselDeployer.exe", std::wstring()));
+-  m_server.AddMenuHandler(
+-      ID_WEASELTRAY_DICT_MANAGEMENT,
+-      std::bind(execute, dir / L"WeaselDeployer.exe", std::wstring(L"/dict")));
+-  m_server.AddMenuHandler(
+-      ID_WEASELTRAY_SYNC,
+-      std::bind(execute, dir / L"WeaselDeployer.exe", std::wstring(L"/sync")));
+-  m_server.AddMenuHandler(ID_WEASELTRAY_WIKI,
+-                          std::bind(open, L"https://rime.im/docs/"));
+-  m_server.AddMenuHandler(ID_WEASELTRAY_HOMEPAGE,
+-                          std::bind(open, L"https://rime.im/"));
+-  m_server.AddMenuHandler(ID_WEASELTRAY_FORUM,
+-                          std::bind(open, L"https://rime.im/discuss/"));
+-  m_server.AddMenuHandler(ID_WEASELTRAY_CHECKUPDATE, check_update);
++  // 已按产品需求移除词典管理、资料同步、帮助、讨论、检查更新与隐藏的官网入口；
++  // 对应 ID 不再注册 handler。ServerImpl::OnCommand 查不到 ID 时会安全置 bHandled=FALSE。
+   m_server.AddMenuHandler(ID_WEASELTRAY_INSTALLDIR, std::bind(explore, dir));
+   m_server.AddMenuHandler(ID_WEASELTRAY_USERCONFIG,
+                           std::bind(explore, WeaselUserDataPath()));
+diff --git a/WeaselServer/WeaselTrayIcon.cpp b/WeaselServer/WeaselTrayIcon.cpp
+index a7ccc4e..49edc97 100644
+--- a/WeaselServer/WeaselTrayIcon.cpp
++++ b/WeaselServer/WeaselTrayIcon.cpp
+@@ -17,7 +17,70 @@ WeaselTrayIcon::WeaselTrayIcon(weasel::UI& ui)
+       m_schema_ascii_icon(),
+       m_disabled(false) {}
+ 
+-void WeaselTrayIcon::CustomizeMenu(HMENU hMenu) {}
++namespace {
++
++// 右键菜单屏蔽名单：把不想显示的菜单项 ID 加在这里即可（须与 .rc / SetupMenuHandlers 同步）。
++const UINT kRemovedTrayMenuIds[] = {
++    ID_WEASELTRAY_DICT_MANAGEMENT,  // 40010 用户词典管理
++    ID_WEASELTRAY_SYNC,             // 40012 用户资料同步
++    ID_WEASELTRAY_WIKI,             // 40009 帮助文档
++    ID_WEASELTRAY_FORUM,            // 40004 参加讨论
++    ID_WEASELTRAY_CHECKUPDATE       // 40003 检查新版本
++};
++
++bool IsRemovedTrayMenuId(UINT id) {
++  for (UINT removed : kRemovedTrayMenuIds) {
++    if (id == removed)
++      return true;
++  }
++  return false;
++}
++
++// 清理删项后留下的首、尾或连续分隔线，避免菜单出现空分隔或双分隔。
++void RemoveOrphanSeparators(HMENU hMenu) {
++  bool changed = true;
++  while (changed) {
++    changed = false;
++    int count = GetMenuItemCount(hMenu);
++    for (int i = 0; i < count; ++i) {
++      MENUITEMINFO mii = {};
++      mii.cbSize = sizeof(mii);
++      mii.fMask = MIIM_FTYPE;
++      if (!GetMenuItemInfo(hMenu, i, TRUE, &mii) || !(mii.fType & MFT_SEPARATOR))
++        continue;
++      bool atEdge = (i == 0 || i == count - 1);
++      MENUITEMINFO prev = {};
++      prev.cbSize = sizeof(prev);
++      prev.fMask = MIIM_FTYPE;
++      bool prevIsSep =
++          (i > 0 && GetMenuItemInfo(hMenu, i - 1, TRUE, &prev) &&
++           (prev.fType & MFT_SEPARATOR));
++      if (atEdge || prevIsSep) {
++        RemoveMenu(hMenu, i, MF_BYPOSITION);
++        changed = true;
++        break;
++      }
++    }
++  }
++}
++
++}  // namespace
++
++void WeaselTrayIcon::CustomizeMenu(HMENU hMenu) {
++  if (!hMenu)
++    return;
++  // 服务端调用方传的是子菜单；若外部传入根菜单，也能定位到实际 POPUP 子菜单。
++  HMENU target = GetSubMenu(hMenu, 0);
++  if (!target)
++    target = hMenu;
++  // 从后往前按位置删，避免前面删掉一项后索引前移。
++  for (int i = GetMenuItemCount(target) - 1; i >= 0; --i) {
++    UINT id = GetMenuItemID(target, i);
++    if (id != (UINT)-1 && IsRemovedTrayMenuId(id))
++      RemoveMenu(target, i, MF_BYPOSITION);
++  }
++  RemoveOrphanSeparators(target);
++}
+ 
+ BOOL WeaselTrayIcon::Create(HWND hTargetWnd) {
+   HMODULE hModule = GetModuleHandle(NULL);
+diff --git a/WeaselTSF/LanguageBar.cpp b/WeaselTSF/LanguageBar.cpp
+index 82ef6a8..5d4ff10 100644
+--- a/WeaselTSF/LanguageBar.cpp
++++ b/WeaselTSF/LanguageBar.cpp
+@@ -9,6 +9,82 @@
+ 
+ static const DWORD LANGBARITEMSINK_COOKIE = 0x42424242;
+ 
++namespace {
++
++// 与服务端 CustomizeMenu 保持一致的屏蔽名单（TSF 语言栏菜单不会经过服务端的 CustomizeMenu）。
++const UINT kRemovedLangBarMenuIds[] = {
++    ID_WEASELTRAY_DICT_MANAGEMENT,  // 40010 用户词典管理
++    ID_WEASELTRAY_SYNC,             // 40012 用户资料同步
++    ID_WEASELTRAY_WIKI,             // 40009 帮助文档
++    ID_WEASELTRAY_FORUM,            // 40004 参加讨论
++    ID_WEASELTRAY_CHECKUPDATE       // 40003 检查新版本
++};
++
++bool IsRemovedLangBarMenuId(UINT id) {
++  for (UINT removed : kRemovedLangBarMenuIds) {
++    if (id == removed)
++      return true;
++  }
++  return false;
++}
++
++void RemoveOrphanSeparators(HMENU hMenu) {
++  bool changed = true;
++  while (changed) {
++    changed = false;
++    int count = GetMenuItemCount(hMenu);
++    for (int i = 0; i < count; ++i) {
++      MENUITEMINFO mii = {};
++      mii.cbSize = sizeof(mii);
++      mii.fMask = MIIM_FTYPE;
++      if (!GetMenuItemInfo(hMenu, i, TRUE, &mii) || !(mii.fType & MFT_SEPARATOR))
++        continue;
++      bool atEdge = (i == 0 || i == count - 1);
++      MENUITEMINFO prev = {};
++      prev.cbSize = sizeof(prev);
++      prev.fMask = MIIM_FTYPE;
++      bool prevIsSep =
++          (i > 0 && GetMenuItemInfo(hMenu, i - 1, TRUE, &prev) &&
++           (prev.fType & MFT_SEPARATOR));
++      if (atEdge || prevIsSep) {
++        RemoveMenu(hMenu, i, MF_BYPOSITION);
++        changed = true;
++        break;
++      }
++    }
++  }
++}
++
++void FilterTrayMenu(HMENU hMenu) {
++  if (!hMenu)
++    return;
++  // LoadMenuW 返回的是带一层 POPUP 外壳的根菜单，实际菜单项在 GetSubMenu 里。
++  HMENU target = GetSubMenu(hMenu, 0);
++  if (!target)
++    target = hMenu;
++  for (int i = GetMenuItemCount(target) - 1; i >= 0; --i) {
++    UINT id = GetMenuItemID(target, i);
++    if (id != (UINT)-1 && IsRemovedLangBarMenuId(id))
++      RemoveMenu(target, i, MF_BYPOSITION);
++  }
++  RemoveOrphanSeparators(target);
++}
++
++// 按语言环境加载菜单资源（OnClick 与 InitMenu 共用，避免系统菜单飞出时退回英文资源）。
++HMENU LoadTrayMenu(HINSTANCE hInst) {
++  LANGID langid = get_language_id();
++  UINT resId = IDR_MENU_POPUP;
++  if (langid == TEXTSERVICE_LANGID_HANS)
++    resId = IDR_MENU_POPUP_HANS;
++  else if (langid == TEXTSERVICE_LANGID_HANT)
++    resId = IDR_MENU_POPUP_HANT;
++  HMENU menu = LoadMenuW(hInst, MAKEINTRESOURCE(resId));
++  FilterTrayMenu(menu);
++  return menu;
++}
++
++}  // namespace
++
+ static void HMENU2ITfMenu(HMENU hMenu, ITfMenu* pTfMenu) {
+   /* NOTE: Only limited functions are supported */
+   int N = GetMenuItemCount(hMenu);
+@@ -162,30 +238,28 @@ STDMETHODIMP CLangBarItemButton::OnClick(TfLBIClick click,
+     /* Open menu */
+     HWND hwnd = _pTextService->_GetFocusedContextWindow();
+     if (hwnd != NULL) {
+-      LANGID langid = get_language_id();
+-      HMENU menu;
+-      if (langid == TEXTSERVICE_LANGID_HANS) {
+-        menu = LoadMenuW(g_hInst, MAKEINTRESOURCE(IDR_MENU_POPUP_HANS));
+-      } else if (langid == TEXTSERVICE_LANGID_HANT) {
+-        menu = LoadMenuW(g_hInst, MAKEINTRESOURCE(IDR_MENU_POPUP_HANT));
+-      } else {
+-        menu = LoadMenuW(g_hInst, MAKEINTRESOURCE(IDR_MENU_POPUP));
+-      }
++      HMENU menu = LoadTrayMenu(g_hInst);
++      if (!menu)
++        return S_OK;
+       HMENU popupMenu = GetSubMenu(menu, 0);
+       UINT wID = TrackPopupMenuEx(
+           popupMenu, TPM_NONOTIFY | TPM_RETURNCMD | TPM_HORPOSANIMATION, pt.x,
+           pt.y, hwnd, NULL);
+       DestroyMenu(menu);
+-      _pTextService->_HandleLangBarMenuSelect(wID);
++      if (wID != 0)
++        _pTextService->_HandleLangBarMenuSelect(wID);
+     }
+   }
+   return S_OK;
+ }
+ 
+ STDMETHODIMP CLangBarItemButton::InitMenu(ITfMenu* pMenu) {
+-  HMENU menu = LoadMenuW(g_hInst, MAKEINTRESOURCE(IDR_MENU_POPUP));
++  HMENU menu = LoadTrayMenu(g_hInst);
++  if (!menu)
++    return E_FAIL;
+   HMENU popupMenu = GetSubMenu(menu, 0);
+-  HMENU2ITfMenu(popupMenu, pMenu);
++  if (popupMenu)
++    HMENU2ITfMenu(popupMenu, pMenu);
+   DestroyMenu(menu);
+   return S_OK;
+ }
+@@ -293,6 +367,8 @@ std::wstring WeaselTSF::_GetRootDir() {
+ }
+ 
+ void WeaselTSF::_HandleLangBarMenuSelect(UINT wID) {
++  if (wID == 0)
++    return;  // 菜单被取消时不向服务端发送 TrayCommand(0)
+   std::wstring dir{};
+   switch (wID) {
+     case ID_WEASELTRAY_RERUN_SERVICE:
+@@ -326,11 +402,12 @@ void WeaselTSF::_HandleLangBarMenuSelect(UINT wID) {
+     case ID_WEASELTRAY_LOGDIR:
+       open(WeaselLogPath().wstring());
+       break;
++    // 已屏蔽的入口：即使被旧缓存菜单或外部调用触发，也不再打开 rime.im 链接。
++    case ID_WEASELTRAY_DICT_MANAGEMENT:
++    case ID_WEASELTRAY_SYNC:
+     case ID_WEASELTRAY_WIKI:
+-      open(L"https://rime.im/docs/");
+-      break;
+     case ID_WEASELTRAY_FORUM:
+-      open(L"https://rime.im/discuss/");
++    case ID_WEASELTRAY_CHECKUPDATE:
+       break;
+     default:
+       m_client.TrayCommand(wID);
+diff --git a/WeaselTSF/WeaselTSF.rc b/WeaselTSF/WeaselTSF.rc
+index 648bad1d09558829b6f53d375e5469e239cdf6c2..be2c82f4ad60b5f010184797f06ad96f8c274f02 100644
+GIT binary patch
+delta 540
+zcmdl~Gbd{UA2+uTLn1>SLpnnwL+Rv?(w@9Xd<KQdiQMLs4FqH+AK*5d{7%+t@*Ey6
+zZWo}A5+GJ!aGRXVs}GUqwGs3Lno|sx$zjL=%kuIWPF^P##qYzA5452eD5k-n#^5vA
+zP)K+31-=QaK@6!3DU*W*?I#;3bxf8K5|9F!QNU0NG(~|S7${rBP{xqSkPKu^u91?O
+z94C~4Pf47z0@yWD!Y%0jV);`vuWRxTVYA5#coksY5svFx9e2EEX6m~#mdOyuIRhQ1
+z2{xob&W?*ezBBr62S|2uotVMo4Pp_(-@|=6o~HJ6A+&(}1JRNoo-=ukqz%}L4T3q7
+z3#3?BEc#OeCs#;KV+S#K({E0WRj!=eCmn(AK#o5}Z@c$(=haXCBWwhBWSx?=Q1|4x
+zg4Dd^cV(gRm~M37=!`xJbYW;b+=UnVK`y)=kI;bAg&b!m>W54Qx$uC}G!_tJbCmK8
+FDFDa4sek|g
+
+delta 1213
+zcmbW0Ur19?9LIlxY}R(?Zgc5If5bu*QzyihB!+I&t=yV(Lsp^8b)9Y3xvmowBYG1y
+z%jg$H(Sz%$ghJ}Ahmd;csfQqo>Y;k@Rp_OM2<vywoiT+b_;3&B?0mn!-|u|B>_Ot$
+zm1ToYHwY3$VUkuEznHz4*4go<phuhe0AAg1Z>|FuT!I*6Xq|u*X%(1(S{SDtJH^SV
+z(76HX!G%Bc)y#R&1zvDM2!_E2UErs$7u>XW(>{b<LgSGz@5!7OsY-^vTKZ*%YQ_rH
+z{8a5QtEL@*2>G1&PM0hj#a?|YrmaVDL+lU()O&(vP{=<{zES+DZ{xGK2;Bmm=~ku=
+zG$URXTKP??My~X*_d>eR$%A=Q8ybZ}+CiH840zduVh?#0nBsNW>rRu(x2FfrLJ-2>
+zqiLdzP8g#~F-WrBTwhC$bm2`By+|b!rngvFcasx5M8Qd2!Vn;~UBpAQHkG;Xq~R2s
+z0oP5kAxKpxITeLgd}^`bqOP2e|I5-{;f867BLlb0HcT7pvCka9kn#BTFf}I@r2bVI
+zzZvb^N_m>=pkc~BGL)U}&(CTyo4I}8=iWIp6LY?qzbENKQc`vLk(@>OL`9~VlYaU;
+zBdWql)S7tr4Y9LgVMx8h8`U;?>^X5wn$H%?`~JyUOv$0g!8z%6LM_E&YG$R1W2$^T
+zuoyICKV(%63yEvC1|>dBti_ilk8&)o>cX3S{uc;-uIb=ouba}^yR)mZ5dVZvELhI=
+z_`B-;cG!E7!+x2&e;%*t>WlwG9J*uVZEkna9V4#mJ3)7F=<Ow-w?~Sge;j7eH|1NQ
+tw{YmOu~N`q5%fp77rD~VSH^Y^J*8<4anwteI|crE{8Kgae8qaf`WIl5LYV*n
+
