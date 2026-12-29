@@ -5,6 +5,7 @@
 - 作者：EffiSmith
 - 许可：[GPLv3](LICENSE)
 - 派生声明：[NOTICE.md](NOTICE.md)
+- English：[README.en.md](README.en.md)
 
 ---
 
@@ -55,7 +56,7 @@
 4. 热键可在「设置」里改成别的键，也可设为"Alt 左右都行"
 
 > 密钥只写在本机 `%APPDATA%\狼语输入法\config.ini`，不随安装包分发，不上传任何服务器。
-> 你说话时的音频只发给你自己填的那家语音服务商。另外，随包的上游输入法服务（WeaselServer）本身带一个更新检查组件，安装时已把它的自动检查关死（`HKCU\Software\Rime\Weasel\Updates` 下 `CheckForUpdates` 字符串值设为 `0`；这是 WinSparkle 唯一认的值名和类型）。上游那个托盘图标也一并关掉了；输入法本体三个二进制的右键菜单资源已在二进制里重写，**只保留「重新部署」一项**，「输入法设定 / 帮助文档 / 检查新版本 / 参加讨论」与内置的 `rime.im`、`rime.github.io` 链接全部清除。狼语自己的托盘里也有「检查新版本」，当前只打开 AtomGit 发布页（与下文公开仓库一致，后续接入 GitHub），后台不发任何请求。
+> 你说话时的音频只发给你自己填的那家语音服务商。另外，随包的上游输入法服务（WeaselServer）本身带一个更新检查组件，安装时已把它的自动检查关死（`HKCU\Software\Rime\Weasel\Updates` 下 `CheckForUpdates` 字符串值设为 `0`；这是 WinSparkle 唯一认的值名和类型）。上游那个默认托盘图标也一并关掉了；输入法本体三个二进制的右键菜单资源已在二进制里重写：删掉「用户词典管理 / 用户资料同步 / 帮助文档 / 参加讨论 / 检查新版本」五项，保留狼语品牌的 6 项（托盘）/ 7 项（语言栏），内嵌的 `rime.im`、`rime.github.io` 链接全部清零。狼语自己的托盘里也有「检查新版本」，点开的是 GitHub 发布页（与下文公开仓库一致），后台不发任何请求。
 
 ---
 
@@ -151,7 +152,7 @@ weasel-patch/              上游二进制补丁脚本与 pristine 原件
 
 - **逐字节一致**：输入法本体的全部文件 —— `weaselx64.dll`（1 110 528 B）、`weasel.dll`（969 216 B）、`WeaselServer.exe`（2 266 112 B）、`rime.dll`、`WinSparkle.dll`、`data\` 整个目录。它们由 `weasel-patch\pristine\` 里的上游原样件跑 `patch-strings.ps1` + `patch-icons.ps1` + `patch-menu.ps1` 现场生成，SHA256 可对。
 - **体积一致、字节不同**：`狼语输入法.exe`与部署器桩（39 424 B）。两次编译差 48 个字节（主程序）、18 个字节（桩），位置在 COFF 时间戳、程序集 MVID 及由 MVID 派生的 GUID，代码段完全相同——这是 `csc` 的必然行为，不代表内容有差异。
-- **会浮动**：`狼语输入法安装程序.exe` 发布版 22219264 B，重建通常浮动几百字节（ZIP 压缩流时间戳所致），来自 `payload.zip` 压缩流。
+- **会浮动**：`狼语输入法安装程序.exe` 发布版 22219776 B，重建通常浮动几百字节（ZIP 压缩流时间戳所致），来自 `payload.zip` 压缩流。
 - **前提**：`weasel-patch\pristine\` 必须完整（源码包里带齐了，删了就得从 Weasel 0.18.0 官方安装包补回，见 `weasel-patch\README.md` 的清单）。
 
 ---
