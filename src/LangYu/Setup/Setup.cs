@@ -142,26 +142,41 @@ namespace LangYuSetup
                 @"SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}",
                 @"SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
             };
+            // HKLM 与 HKCU 都要看：per-user 安装的 WebView2 运行时只写在 HKCU
             foreach (string k in keys)
             {
-                try
-                {
-                    using (var rk = Registry.LocalMachine.OpenSubKey(k))
-                    {
-                        if (rk != null)
-                        {
-                            object pv = rk.GetValue("pv");
-                            if (pv != null && pv.ToString().Length > 3) return true;
-                        }
-                    }
-                }
-                catch { }
+                if (HasRuntime(Registry.LocalMachine, k)) return true;
+                if (HasRuntime(Registry.CurrentUser, k)) return true;
             }
             try
             {
                 string p = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
                     @"Microsoft\EdgeWebView\Application");
                 if (Directory.Exists(p) && Directory.GetDirectories(p).Length > 0) return true;
+            }
+            catch { }
+            try
+            {
+                string p2 = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    @"Microsoft\EdgeWebView\Application");
+                if (Directory.Exists(p2) && Directory.GetDirectories(p2).Length > 0) return true;
+            }
+            catch { }
+            return false;
+        }
+
+        static bool HasRuntime(RegistryKey root, string subKey)
+        {
+            try
+            {
+                using (var rk = root.OpenSubKey(subKey))
+                {
+                    if (rk != null)
+                    {
+                        object pv = rk.GetValue("pv");
+                        if (pv != null && pv.ToString().Length > 3) return true;
+                    }
+                }
             }
             catch { }
             return false;
@@ -547,7 +562,7 @@ namespace LangYuSetup
             lTitle.SetBounds(96, 30, 300, 34);
 
             var ver = new Label();
-            ver.Text = "v1.5.2 · GNU GPL v3";
+            ver.Text = "v1.5.3 · GNU GPL v3";
             ver.Font = new Font("Microsoft YaHei UI", 8.5F);
             ver.ForeColor = Color.FromArgb(152, 160, 176);
             ver.BackColor = Color.Transparent;
@@ -634,7 +649,7 @@ namespace LangYuSetup
                 var r = MessageBox.Show(this,
                     "这台电脑还没有 WebView2 运行时（微软的网页组件），狼语输入法的界面需要它。\n\n" +
                     "点“是”我去打开微软官方下载页，装完再回来点开始安装。\n" +
-                    "也可以先装，界面会退回到旧版样式。",
+                    "也可以先装：语音输入照常能用，工作台界面暂时打不开，事后再补这个运行时就行。",
                     "缺少 WebView2 运行时", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Information);
                 if (r == DialogResult.Yes)
                 {

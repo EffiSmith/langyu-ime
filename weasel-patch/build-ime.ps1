@@ -1,0 +1,143 @@
+# -----------------------------------------------------------------------------
+#  狼语输入法 (LangYu) — 组装安装包里的输入法本体目录 ime\
+#  Copyright (C) 2026 EffiSmith — GNU GPL v3
+#
+#  输入法本体 = 上游 Weasel 0.18.0 的二进制组件 + 本项目的品牌化改造 + 本项目新增的
+#  默认输入方案。本脚本把这三部分拼成一个可以直接塞进安装包的 ime\ 目录。
+#
+#  用法（两种都行）：
+#    · 由仓库根目录的 build.ps1 自动调用
+#    · 手工重建：
+#        pwsh -File weasel-patch\build-ime.ps1 `
+#             -RepoRoot . `
+#             -BaselineDir "C:\Program Files\Rime\weasel-0.18.0" `
+#             -OutDir ".\build\payload\ime"
+#
+#  -BaselineDir 可以是：
+#    · 官方 Weasel 0.18.0 安装后的目录（即小狼毫装在 C:\Program Files\Rime\weasel-0.18.0）
+#    · 本仓库 weasel-patch\pristine\ （只有二进制，没有 data\ 时可加 -DataDir 指上游 data）
+#  如果 BaselineDir 里存在 *.orig.* / *.bak-brand 这类备份文件，脚本优先用它们当原始件，
+#  这样在同一台机器上重复执行不会把改造叠加两次。
+# -----------------------------------------------------------------------------
+param(
+    [string]$RepoRoot = (Split-Path -Parent $PSScriptRoot),
+    [Parameter(Mandatory = $true)][string]$BaselineDir,
+    [Parameter(Mandatory = $true)][string]$OutDir,
+    [string]$DataDir,
+    [string]$StubExe,
+    [string]$IconPath,
+    # 基线目录里的二进制已经是改造版（本机 main 分支的日常构建就是这种情况）：
+    # 直接沿用，不再重打补丁，保证打出来的包和上一版逐字节一致。
+    [switch]$NoRepatch
+)
+
+$ErrorActionPreference = 'Stop'
+
+if (-not (Test-Path -LiteralPath $BaselineDir)) { throw "找不到上游目录 $BaselineDir" }
+if (-not $IconPath) { $IconPath = Join-Path $RepoRoot 'assets\langyu.ico' }
+if (-not (Test-Path -LiteralPath $IconPath)) { throw "找不到图标 $IconPath" }
+
+if (Test-Path -LiteralPath $OutDir) { Remove-Item -LiteralPath $OutDir -Recurse -Force }
+New-Item -ItemType Directory -Path $OutDir -Force | Out-Null
+
+# ---------- 1. 取原始二进制（优先用未改造的备份） ----------
+function Get-Original([string]$dir, [string]$name) {
+    $stem = [IO.Path]::GetFileNameWithoutExtension($name)
+    $ext = [IO.Path]::GetExtension($name)
+    $cands = @()
+    if (-not $NoRepatch) {
+        # 重打补丁时优先取未改造的备份，避免在已改造的文件上二次叠加
+        $cands += (Join-Path $dir ($stem + '.orig' + $ext))
+        $cands += (Join-Path $dir ($stem + $ext + '.bak-brand'))
+    }
+    $cands += (Join-Path $dir $name)
+    foreach ($c in $cands) { if (Test-Path -LiteralPath $c) { return $c } }
+    return $null
+}
+
+# 会上品牌的三个文件：两个 TSF DLL + 服务进程（托盘图标在这里）
+$brandTargets = @('weaselx64.dll', 'weasel.dll', 'WeaselServer.exe')
+# 原样带走的文件
+$plainFiles = @('rime.dll', 'WinSparkle.dll', 'dpi.txt', 'README.txt', 'start_service.bat')
+
+foreach ($f in $brandTargets) {
+    $src = Get-Original $BaselineDir $f
+    if (-not $src) { throw "上游目录缺少 $f" }
+    Copy-Item -LiteralPath $src -Destination (Join-Path $OutDir $f) -Force
+    Write-Host ("  取原始件 {0}  <-  {1}" -f $f, (Split-Path -Leaf $src))
+}
+
+foreach ($f in $plainFiles) {
+    $src = Get-Original $BaselineDir $f
+    if ($src) { Copy-Item -LiteralPath $src -Destination (Join-Path $OutDir $f) -Force }
+    else { Write-Host "  缺少 $f（可忽略）" -ForegroundColor Yellow }
+}
+
+# 真正的部署器：必须取上游原版（构建机上 WeaselDeployer.exe 已经被桩替换掉了，
+# 所以这里永远优先找 .orig.exe），改名成 console 版，只用它的 /deploy 命令行
+$depSrc = $null
+foreach ($c in @(
+    (Join-Path $BaselineDir 'WeaselDeployer.orig.exe'),
+    (Join-Path $PSScriptRoot 'pristine\WeaselDeployer.exe'),
+    (Join-Path $BaselineDir 'WeaselDeployer.exe')
+)) {
+    if (Test-Path -LiteralPath $c) { $depSrc = $c; break }
+}
+if ($depSrc) {
+    Copy-Item -LiteralPath $depSrc -Destination (Join-Path $OutDir 'WeaselDeployer.console.exe') -Force
+} else {
+    Write-Host "  缺少 WeaselDeployer.exe：首次部署会失败" -ForegroundColor Yellow
+}
+
+# 语言列表注册脚本（上游原版，本项目未改）
+$lp = Get-Original $BaselineDir 'WeaselLanguageProfile.ps1'
+if ($lp) { Copy-Item -LiteralPath $lp -Destination $OutDir -Force }
+
+# ---------- 2. 品牌化改造：字符串 + 图标 ----------
+if ($NoRepatch) {
+    Write-Host "  沿用基线目录里已改造好的二进制（-NoRepatch）"
+} else {
+    foreach ($f in $brandTargets) {
+        & (Join-Path $PSScriptRoot 'patch-strings.ps1') -Target (Join-Path $OutDir $f)
+    }
+    foreach ($f in $brandTargets) {
+        & (Join-Path $PSScriptRoot 'patch-icons.ps1') -Target (Join-Path $OutDir $f) -IconPath $IconPath -GroupId 100 -BaseIconId 20000
+    }
+}
+
+# ---------- 3. 双击部署器的入口：本项目自己的桩（由 build.ps1 编译） ----------
+if ($StubExe -and (Test-Path -LiteralPath $StubExe)) {
+    Copy-Item -LiteralPath $StubExe -Destination (Join-Path $OutDir 'WeaselDeployer.exe') -Force
+} else {
+    # 没有桩就把 console 版复制一份当入口，功能上等价（会弹上游风格的部署界面）
+    if ($depSrc) { Copy-Item -LiteralPath $depSrc -Destination (Join-Path $OutDir 'WeaselDeployer.exe') -Force }
+    Write-Host "  未提供桩程序，WeaselDeployer.exe 使用原版部署器" -ForegroundColor Yellow
+}
+
+# ---------- 4. 方案与词库 ----------
+if (-not $DataDir) {
+    if (Test-Path (Join-Path $BaselineDir 'data')) { $DataDir = Join-Path $BaselineDir 'data' }
+    elseif (Test-Path (Join-Path $RepoRoot 'weasel-patch\pristine\data')) { $DataDir = Join-Path $RepoRoot 'weasel-patch\pristine\data' }
+}
+if ($DataDir -and (Test-Path -LiteralPath $DataDir)) {
+    Copy-Item -LiteralPath $DataDir -Destination (Join-Path $OutDir 'data') -Recurse -Force
+    # 上游 data 只有词典、没有 *.schema.yaml，干净机器部署后会一个方案都没有。
+    # 这里补上本项目自带的默认方案，并把 default.yaml 的 schema_list 收敛到它。
+    $rimeAssets = Join-Path $RepoRoot 'assets\rime'
+    if (Test-Path $rimeAssets) {
+        Copy-Item (Join-Path $rimeAssets '*') (Join-Path $OutDir 'data') -Force
+        Write-Host "  已补入默认方案 langyu_pinyin"
+    } else {
+        Write-Host "  警告：缺少 assets\rime，装到干净机器上将无法输入中文" -ForegroundColor Yellow
+    }
+} else {
+    Write-Host "  警告：没有找到 data 目录，安装包不含词库" -ForegroundColor Yellow
+}
+
+# ---------- 5. 注册表模板 ----------
+$regDst = Join-Path $OutDir 'reg'
+New-Item -ItemType Directory -Path $regDst -Force | Out-Null
+Copy-Item (Join-Path $RepoRoot 'assets\reg\*.reg') $regDst -Force
+
+$sz = (Get-ChildItem $OutDir -Recurse -File | Measure-Object Length -Sum).Sum
+Write-Host ("  ime 目录 " + [math]::Round($sz / 1MB, 1) + " MB")

@@ -2788,8 +2788,10 @@ namespace LangYu
         {
             var th = new System.Threading.Thread(new System.Threading.ThreadStart(delegate
             {
-                ImeBridge.Deploy();
-                try { BeginInvoke(new Action(delegate { ToastJs(done); })); } catch { }
+                string err;
+                bool ok = ImeBridge.Deploy(out err);
+                string msg = ok ? done : err;
+                try { BeginInvoke(new Action(delegate { ToastJs(msg); })); } catch { }
             }));
             th.IsBackground = true;
             th.Start();

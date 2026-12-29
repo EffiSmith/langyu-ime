@@ -119,8 +119,58 @@ namespace LangYu
         }
 
         // ---------------- 部署 ----------------
+        /// <summary>
+        /// 找真正能执行 /deploy 的部署器。顺序按「本产品自己的安装位置」优先，
+        /// 最后才退到上游小狼毫的老目录 —— 干净机器上没有 C:\Program Files\Rime，
+        /// 只认那里会导致配置写进 custom.yaml 却从没被部署，界面还提示成功。
+        /// </summary>
         public static string DeployerPath()
         {
+            // 1) 主程序自己目录里的输入法本体（正常安装的唯一位置）
+            try
+            {
+                string baseDir = AppDomain.CurrentDomain.BaseDirectory;
+                string[] local = new string[]
+                {
+                    Path.Combine(baseDir, @"ime\WeaselDeployer.console.exe"),
+                    Path.Combine(baseDir, "WeaselDeployer.console.exe")
+                };
+                foreach (string c in local) { if (File.Exists(c)) return c; }
+            }
+            catch { }
+
+            // 2) 安装时写进注册表的 WeaselRoot（用户改过安装目录也能找到）
+            try
+            {
+                using (var k = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(
+                    @"SOFTWARE\WOW6432Node\Rime\Weasel"))
+                {
+                    if (k != null)
+                    {
+                        object root = k.GetValue("WeaselRoot");
+                        if (root != null && root.ToString().Length > 0)
+                        {
+                            string p = Path.Combine(root.ToString(), "WeaselDeployer.console.exe");
+                            if (File.Exists(p)) return p;
+                            p = Path.Combine(root.ToString(), "WeaselDeployer.exe");
+                            if (File.Exists(p)) return p;
+                        }
+                    }
+                }
+            }
+            catch { }
+
+            // 3) 默认安装目录
+            try
+            {
+                string std = Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), @"狼语输入法\ime");
+                string p = Path.Combine(std, "WeaselDeployer.console.exe");
+                if (File.Exists(p)) return p;
+            }
+            catch { }
+
+            // 4) 上游小狼毫（兼容老环境）
             try
             {
                 string root = @"C:\Program Files\Rime";
@@ -132,6 +182,8 @@ namespace LangYu
                     {
                         string exe = Path.Combine(dirs[i], "WeaselDeployer.exe");
                         if (File.Exists(exe)) return exe;
+                        exe = Path.Combine(dirs[i], "WeaselDeployer.console.exe");
+                        if (File.Exists(exe)) return exe;
                     }
                     string direct = Path.Combine(root, "WeaselDeployer.exe");
                     if (File.Exists(direct)) return direct;
@@ -141,22 +193,46 @@ namespace LangYu
             return null;
         }
 
-        // 后台线程调用，避免卡住界面
-        public static void Deploy()
+        /// <summary>
+        /// 执行一次部署。返回 true 表示部署器真的跑完了；
+        /// 失败时 err 里是给用户看的原因，调用方必须把它显示出来，不能再说"已生效"。
+        /// </summary>
+        public static bool Deploy(out string err)
         {
+            err = null;
             string exe = DeployerPath();
-            if (exe == null) return;
+            if (exe == null)
+            {
+                err = "没找到输入法部署器（ime\\WeaselDeployer.console.exe）。配置已经存进配置文件，重装狼语输入法后会自动生效。";
+                return false;
+            }
             try
             {
                 var psi = new ProcessStartInfo(exe, "/deploy");
+                psi.WorkingDirectory = Path.GetDirectoryName(exe);
                 psi.UseShellExecute = false;
                 psi.CreateNoWindow = true;
                 using (var p = Process.Start(psi))
                 {
-                    if (p != null) p.WaitForExit(30000);
+                    if (p == null) { err = "部署器没能启动"; return false; }
+                    if (!p.WaitForExit(120000))
+                    {
+                        err = "部署器超过两分钟没有结束（可能在生成词库），稍后重启输入法生效";
+                        return false;
+                    }
+                    if (p.ExitCode != 0)
+                    {
+                        err = "部署器返回错误码 " + p.ExitCode + "，配置已保存，重启输入法后生效";
+                        return false;
+                    }
                 }
+                return true;
             }
-            catch { }
+            catch (Exception ex)
+            {
+                err = "调用部署器失败：" + ex.Message + "；配置已保存，重启输入法后生效";
+                return false;
+            }
         }
 
         // ---------------- 皮肤 ----------------

@@ -47,6 +47,156 @@ namespace LangYuSetup
             }
         }
 
+        // ---------------------------------------------------------------- 接管与还原
+        // 本输入法复用上游的 CLSID / Profile GUID，安装时必然要接管下面这些位置。
+        // 接管前先导出成 .reg 备份，卸载时原样导回；本来不存在的项记一个 .absent 标记，
+        // 卸载时就把自己写进去的删掉。这样装了官方小狼毫的用户卸载狼语后能回到原样。
+        static readonly string[] TakeoverKeys = new string[]
+        {
+            @"HKLM\SOFTWARE\Microsoft\CTF\TIP\" + Clsid,
+            @"HKLM\SOFTWARE\Classes\CLSID\" + Clsid,
+            @"HKLM\SOFTWARE\Classes\WOW6432Node\CLSID\" + Clsid,
+            @"HKLM\SOFTWARE\WOW6432Node\Rime\Weasel"
+        };
+
+        static readonly string[] TakeoverSlugs = new string[]
+        {
+            "ctf-tip", "clsid64", "clsid32", "rime-weasel"
+        };
+
+        static string RegBackupDir { get { return Path.Combine(BackupDir, "reg"); } }
+        static string RunSubKey { get { return @"SOFTWARE\Microsoft\Windows\CurrentVersion\Run"; } }
+        static string RunBackupFile { get { return Path.Combine(BackupDir, "hklm-run-weaselserver.txt"); } }
+
+        /// <summary>导出将被接管的注册表项。已存在的备份不覆盖，避免重复安装时把改造版当成原件。</summary>
+        static void BackupReg()
+        {
+            try
+            {
+                if (!Directory.Exists(RegBackupDir)) Directory.CreateDirectory(RegBackupDir);
+                for (int i = 0; i < TakeoverKeys.Length; i++)
+                {
+                    string file = Path.Combine(RegBackupDir, TakeoverSlugs[i] + ".reg");
+                    string mark = Path.Combine(RegBackupDir, TakeoverSlugs[i] + ".absent");
+                    if (File.Exists(file) || File.Exists(mark)) continue;
+                    string outp;
+                    if (RunReg("export \"" + TakeoverKeys[i] + "\" \"" + file + "\" /y", out outp))
+                    {
+                        try { if (File.Exists(mark)) File.Delete(mark); } catch { }
+                    }
+                    else
+                    {
+                        // 项不存在：干净机器，记个标记，卸载时直接删自己写的
+                        try { File.WriteAllText(mark, "", Encoding.UTF8); } catch { }
+                        try { if (File.Exists(file)) File.Delete(file); } catch { }
+                    }
+                }
+            }
+            catch { }
+        }
+
+        /// <summary>卸载时把备份的注册表项导回；没有备份的按“本来没有”处理，删掉自己写的那份。</summary>
+        static void RestoreReg(List<string> notes)
+        {
+            for (int i = 0; i < TakeoverKeys.Length; i++)
+            {
+                try
+                {
+                    string file = Path.Combine(RegBackupDir, TakeoverSlugs[i] + ".reg");
+                    string mark = Path.Combine(RegBackupDir, TakeoverSlugs[i] + ".absent");
+                    if (File.Exists(file))
+                    {
+                        string outp;
+                        if (RunReg("import \"" + file + "\"", out outp))
+                        {
+                            notes.Add("已还原注册表 " + TakeoverSlugs[i]);
+                            try { File.Delete(file); } catch { }
+                        }
+                        else
+                        {
+                            notes.Add("还原注册表 " + TakeoverSlugs[i] + " 失败：" + Brief(outp));
+                        }
+                    }
+                    else
+                    {
+                        DeleteKey(TakeoverKeys[i]);
+                    }
+                    try { if (File.Exists(mark)) File.Delete(mark); } catch { }
+                }
+                catch (Exception ex) { notes.Add("还原注册表 " + TakeoverSlugs[i] + " 失败：" + ex.Message); }
+            }
+        }
+
+        /// <summary>
+        /// 官方小狼毫会写 HKLM Run\WeaselServer 自启。我们写的是 HKCU 同名值，开机两个
+        /// server 会抢同一命名管道。这里把 HKLM 那份备份后撤掉，卸载时放回去。
+        /// </summary>
+        static bool TakeOverRun()
+        {
+            try
+            {
+                using (var k = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(RunSubKey, true))
+                {
+                    if (k == null) return false;
+                    object v = k.GetValue("WeaselServer");
+                    if (v == null) return false;
+                    string val = v.ToString();
+                    if (val.IndexOf("狼语", StringComparison.OrdinalIgnoreCase) >= 0) return false; // 本来就是我们的
+                    if (!File.Exists(RunBackupFile)) File.WriteAllText(RunBackupFile, val, Encoding.UTF8);
+                    k.DeleteValue("WeaselServer", false);
+                    return true;
+                }
+            }
+            catch { return false; }
+        }
+
+        static void RestoreRun(List<string> notes)
+        {
+            try
+            {
+                if (!File.Exists(RunBackupFile)) return;
+                string path = File.ReadAllText(RunBackupFile, Encoding.UTF8).Trim();
+                if (path.Length > 0)
+                {
+                    using (var k = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(RunSubKey, true))
+                    {
+                        if (k != null) k.SetValue("WeaselServer", path);
+                    }
+                    notes.Add("已还原原小狼毫的开机自启项");
+                }
+                File.Delete(RunBackupFile);
+            }
+            catch { }
+        }
+
+        static string Brief(string s)
+        {
+            s = (s == null ? "" : s.Replace("\r", " ").Replace("\n", " ").Trim());
+            if (s.Length > 120) s = s.Substring(0, 120) + "…";
+            return s.Length == 0 ? "(无输出)" : s;
+        }
+
+        static bool RunReg(string args, out string output)
+        {
+            output = "";
+            try
+            {
+                string reg = Path.Combine(Environment.SystemDirectory, "reg.exe");
+                var psi = new ProcessStartInfo(reg, args);
+                psi.UseShellExecute = false;
+                psi.CreateNoWindow = true;
+                psi.RedirectStandardOutput = true;
+                psi.RedirectStandardError = true;
+                var pr = Process.Start(psi);
+                string so = pr.StandardOutput.ReadToEnd();
+                string se = pr.StandardError.ReadToEnd();
+                if (!pr.WaitForExit(60000)) { output = "reg 命令超时"; return false; }
+                output = (se + " " + so).Trim();
+                return pr.ExitCode == 0;
+            }
+            catch (Exception ex) { output = ex.Message; return false; }
+        }
+
         // ---------------------------------------------------------------- 安装
 
         /// <param name="installDir">程序目录，如 C:\Program Files\狼语输入法</param>
@@ -66,6 +216,9 @@ namespace LangYuSetup
 
                 p(36, "正在备份系统原文件…");
                 if (!Directory.Exists(BackupDir)) Directory.CreateDirectory(BackupDir);
+                // 接管前先备份注册表与开机自启项，卸载时还原
+                BackupReg();
+                bool tookRun = TakeOverRun();
 
                 p(42, "正在部署 64 位输入法组件…");
                 string err = null;
@@ -100,7 +253,17 @@ namespace LangYuSetup
                 StopServer();
                 StartServer(imeDir, installDir);
 
-                return lm == null ? "ok" : ("ok|" + lm);
+                var all = new List<string>();
+                if (tookRun)
+                {
+                    all.Add("检测到本机原先装过小狼毫，接管前已备份它；建议先卸载小狼毫，避免两套服务抢同一个命名管道");
+                }
+                if (HasOwnRimeConfig())
+                {
+                    all.Add("本机原来就有 Rime 配置，方案列表沿用你原来的；想用狼语拼音，在工作台“输入法”页的方案里勾选");
+                }
+                if (lm != null) all.Add(lm);
+                return all.Count == 0 ? "ok" : ("ok|" + string.Join("；", all.ToArray()));
             }
             catch (Exception ex)
             {
@@ -123,15 +286,14 @@ namespace LangYuSetup
                 string lm;
                 AddProfile(imeDir, true, out lm);
 
-                p(50, "正在删除注册信息…");
-                DeleteKey(@"HKLM\SOFTWARE\Microsoft\CTF\TIP\" + Clsid);
-                DeleteKey(@"HKLM\SOFTWARE\Classes\CLSID\" + Clsid);
-                DeleteKey(@"HKLM\SOFTWARE\Classes\WOW6432Node\CLSID\" + Clsid);
-                DeleteKey(@"HKLM\SOFTWARE\WOW6432Node\Rime\Weasel");
+                p(50, "正在还原注册信息…");
+                RestoreReg(notes);
+                RestoreRun(notes);
 
                 p(70, "正在还原系统文件…");
                 RestoreDll(Sys32, "System32-weasel.dll", notes);
                 RestoreDll(SysWow, "SysWOW64-weasel.dll", notes);
+                CleanupReplaced(notes);
 
                 return notes.Count == 0 ? "ok" : ("ok|" + string.Join("；", notes.ToArray()));
             }
@@ -213,12 +375,40 @@ namespace LangYuSetup
                 }
                 else
                 {
-                    // 没有原件备份说明这台机器本来就没装过小狼毫，直接删掉自己放的
-                    if (File.Exists(dst)) File.Delete(dst);
-                    notes.Add("已删除 " + dst);
+                    // 没有原件备份说明这台机器本来就没装过小狼毫，把自己放的那份去掉。
+                    // DLL 可能正被输入法宿主加载，直接删会抛异常；先改名（改名总能成功），再删。
+                    try
+                    {
+                        if (File.Exists(dst))
+                        {
+                            string old = dst + ".replaced";
+                            try { if (File.Exists(old)) File.Delete(old); } catch { }
+                            try { File.Move(dst, old); } catch { }
+                            try { if (File.Exists(old)) File.Delete(old); } catch { }
+                        }
+                        notes.Add("已删除 " + dst);
+                    }
+                    catch (Exception ex) { notes.Add("移除 " + dst + " 失败：" + ex.Message); }
                 }
             }
             catch (Exception ex) { notes.Add("还原 " + dst + " 失败：" + ex.Message); }
+        }
+
+        /// <summary>清掉部署期间留下的 weasel.dll.replaced（被系统占用时删不掉的，重启后也在这里清）。</summary>
+        static void CleanupReplaced(List<string> notes)
+        {
+            foreach (string dst in new string[] { Sys32, SysWow })
+            {
+                string old = dst + ".replaced";
+                try
+                {
+                    if (File.Exists(old)) File.Delete(old);
+                }
+                catch
+                {
+                    notes.Add("遗留文件 " + old + " 正在被系统占用，重启后可手动删除");
+                }
+            }
         }
 
         static bool ImportReg(string templatePath, string installDir, string imeDir, out string err)
@@ -229,7 +419,10 @@ namespace LangYuSetup
             {
                 if (!File.Exists(templatePath)) { err = "缺少模板 " + Path.GetFileName(templatePath); return false; }
                 string txt = File.ReadAllText(templatePath, Encoding.Unicode);
-                txt = txt.Replace("__INSTALLDIR__", Esc(installDir)).Replace("__IMEROOT__", Esc(imeDir));
+                txt = txt.Replace("__INSTALLDIR__", Esc(installDir))
+                         .Replace("__IMEROOT__", Esc(imeDir))
+                         .Replace("__SYS32__", Esc(Sys32))
+                         .Replace("__SYSWOW64__", Esc(SysWow));
                 tmp = Path.Combine(Path.GetTempPath(), "langyu_" + Guid.NewGuid().ToString("N") + ".reg");
                 File.WriteAllText(tmp, txt, Encoding.Unicode);
 
@@ -313,6 +506,24 @@ namespace LangYuSetup
                 return null;
             }
             catch (Exception ex) { msg = "加入输入法列表失败：" + ex.Message; return msg; }
+        }
+
+        /// <summary>
+        /// 本机是否已经有一份不属于本产品的 Rime 配置（老 Rime/小狼毫用户）。
+        /// 这种情况 %APPDATA%\Rime\default.yaml 不会被安装包里的覆盖，方案列表沿用他们原来的，
+        /// 装完要给用户一句说明，别让人以为没装上。
+        /// </summary>
+        static bool HasOwnRimeConfig()
+        {
+            try
+            {
+                string p = Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Rime", "default.yaml");
+                if (!File.Exists(p)) return false;
+                string txt = File.ReadAllText(p, Encoding.UTF8);
+                return txt.IndexOf("langyu_pinyin", StringComparison.Ordinal) < 0;
+            }
+            catch { return false; }
         }
 
         /// <summary>首次安装时生成用户词库目录 %APPDATA%\Rime，没有它打不出候选词。</summary>

@@ -144,7 +144,7 @@ assets/                    图标等资源
 | 新增部分 | 语音输入（双引擎）、文本管线、场合感知、候选位置记忆、Rime 配置桥接、单文件安装器 |
 | 分发边界 | **不随包分发上游的可执行文件与源码**，与上游以进程间互操作配合 |
 
-按 GPLv3 要求，本项目的完整对应源码随二进制一同提供（`狼语输入法-源码.zip` 与公开仓库 <https://atomgit.com/gcw_8Mf8PeHV/langyu-ime>），构建可复现，步骤见 [docs/构建说明.md](docs/构建说明.md)。完整声明见 [NOTICE.md](NOTICE.md)，许可全文见 [LICENSE](LICENSE)。
+按 GPLv3 要求，本项目的完整对应源码随二进制一同提供（`langyu-src-v1.5.3.zip` 与公开仓库 <https://atomgit.com/gcw_8Mf8PeHV/langyu-ime>），构建可复现，步骤见 [docs/构建说明.md](docs/构建说明.md)。完整声明见 [NOTICE.md](NOTICE.md)，许可全文见 [LICENSE](LICENSE)。
 
 ---
 
