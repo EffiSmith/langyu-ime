@@ -11,6 +11,8 @@
 - **仓库**：主仓库迁到 GitHub `https://github.com/EffiSmith/langyu-ime`，AtomGit `https://atomgit.com/gcw_8Mf8PeHV/langyu-ime` 作为同步镜像，两处代码与 Release 附件保持一致（同一份 `langyu-src-v1.5.14.zip` 与 `langyu-setup-v1.5.14.exe`，SHA256 相同）。
 - **「检查新版本」入口**：从 AtomGit 发布页切到 GitHub 发布页 `https://github.com/EffiSmith/langyu-ime/releases`；仍为纯跳转，后台不发起任何网络请求。
 - **右键菜单口径修正**：v1.5.13 的本文写成「只保留重新部署一项」是旧描述，实际已是狼语 6 项（TSF 语言栏 7 项），本节下方的表述已按实测结果改写。
+- **收进 6 处缺陷修复**：剪贴板写入改 STA 线程并据实提示；安装器 `ImportReg` 路径反斜杠不再翻倍；`DeployDll` 改用品牌标记判断归属、避免误删原件备份；部署后失效 `DictCount` 缓存（新词库免重启生效）；`TextPipeline` 阶段异常记日志而非静默吞；`Mic.Snapshot` 改区间直拷消除长录音 O(n²)。另修正 `ThreadStart` 委托重载歧义（`CS0121`）。
+- **产品介绍配图**：`docs/promo/` 新增 4 张系列海报（HTML 源稿 + 3240×4320 PNG），随仓库与源码包提供。
 
 ## 〇-0、v1.5.13 发布说明（仅 Windows 发布 + C++ 源码级右键菜单补丁归档）
 

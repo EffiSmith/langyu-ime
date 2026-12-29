@@ -161,7 +161,7 @@ Reproducibility (do not read this as “the installer is byte-identical”):
 
 - **Byte-identical**: every IME-core file — `weaselx64.dll` (1,110,528 B), `weasel.dll` (969,216 B), `WeaselServer.exe` (2,266,112 B), `rime.dll`, `WinSparkle.dll`, the whole `data\` tree. Generated from `weasel-patch\pristine\` by `patch-strings.ps1` + `patch-icons.ps1` + `patch-menu.ps1`; SHA-256 matches.
 - **Same size, different bytes**: `狼语输入法.exe` and the deployer stub (39,424 B) — 48 and 18 bytes of COFF timestamp / assembly MVID drift; code sections are identical.
-- **Drifts**: the installer (22,219,776 B) moves by a few hundred bytes because of ZIP stream timestamps.
+- **Drifts**: the installer (22,220,800 B) moves by a few hundred bytes because of ZIP stream timestamps.
 - **Prerequisite**: `weasel-patch\pristine\` must be intact (the source archive includes it; see `weasel-patch\README.md`).
 
 ---

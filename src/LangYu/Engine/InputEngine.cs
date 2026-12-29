@@ -1322,7 +1322,7 @@ namespace LangYu
             bool ok = false;
             try
             {
-                var t = new System.Threading.Thread(delegate { ok = TrySetClipboard(s); });
+                var t = new System.Threading.Thread(new System.Threading.ThreadStart(delegate { ok = TrySetClipboard(s); }));
                 t.SetApartmentState(System.Threading.ApartmentState.STA);
                 t.IsBackground = true;
                 t.Start();
