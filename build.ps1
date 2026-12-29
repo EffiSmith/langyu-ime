@@ -9,6 +9,7 @@ if (-not (Test-Path $csc)) { Write-Host "找不到 csc.exe，请确认系统已�
 
 $out = Join-Path $here "build\out"
 $payload = Join-Path $here "build\payload"
+if (Test-Path -LiteralPath $payload) { Remove-Item -LiteralPath $payload -Recurse -Force }
 New-Item -ItemType Directory -Path $out -Force | Out-Null
 New-Item -ItemType Directory -Path (Join-Path $payload "runtimes\win-x64\native") -Force | Out-Null
 

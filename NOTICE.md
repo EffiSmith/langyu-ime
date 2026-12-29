@@ -1,12 +1,27 @@
 # NOTICE — 狼语输入法 (LangYu)
 
-**版本**：v1.5.9
+**版本**：v1.5.11
 **版权**：Copyright (C) 2026 EffiSmith
 **许可**：GNU General Public License v3.0（全文见 `LICENSE`）
 
 ---
 
-## 〇、v1.5.9 修了什么（托盘菜单、更新入口、皮肤与文档）
+## 〇、v1.5.11 修了什么（装完刚打字没反应、包内混入残留文件）
+
+| 问题 | 原因 | 现在的做法 |
+| --- | --- | --- |
+| 安装显示完成后立刻打字没候选词，像空的，过一两分钟自己又好了 | 旧版安装器先把 `WeaselServer` 启动起来，再铺外观、改方案列表、跑部署；而 `WeaselDeployer.console.exe /deploy` 实测 0.5 秒就把活交出去退出了，紧接着安装器 `StopServer` 重启服务，正好把后台编译到一半的词典杀掉重来，重启后要再花半分钟到一两分钟重建 | 服务全程保持停止，先铺外观与方案列表，再跑首次部署并真正等到 `user.yaml` 的 `last_build_time` 前进、词库二进制生成完，最后只启动一次服务，不再中途杀掉重编 |
+| 安装目录 `ime` 里出现 `WeaselServer.exe.bak-brand`（3.8 MB）和上游的 `uninstall.exe` | `build\payload` 目录多次构建没有清空，上一次组装留下的备份文件、上游卸载程序被反复带进 `payload.zip`；新包装进老目录也不会删旧残留 | 每次构建先清空 `build\payload` 再组装，安装包 `ime` 目录只含本次组装产物；安装时顺手删掉老目录里的这两个文件 |
+| 覆盖安装时 `System32` / `SysWOW64` 报“正被其它程序占用，重启后替换”，留下 `.new`、`.replaced` | 旧文件改名目标固定叫 `.replaced`；上一次留下的 `.replaced` 被十几个 GUI 进程映射着删不掉，而 .NET 的 `File.Move` 遇到同名目标存在就失败，重试 5 次必败 | 改名改用带时间戳 / 唯一编号的名字（如 `.old-2026122921xx`），不再跟锁死的旧文件撞车；装完顺手清理残留的 `.new` / `.replaced` |
+
+## 〇-1、v1.5.10 修了什么（随包方案编译失败、方案列表被覆盖）
+
+| 问题 | 原因 | 现在的做法 |
+| --- | --- | --- |
+| 随包的 `langyu_pinyin` 方案一直没编译出来，打字走的其实是机器上原有的那套方案 | `langyu_pinyin.schema.yaml` 写的是 `punctuator: import_preset: punctuation`，而 `punctuation.yaml` 里只有 `full_shape` / `half_shape` 两个段落，没有叫 `punctuator` 的段落；Rime 报 `failed to include section punctuation:punctuator`，整个方案构建中止 | 改成 `import_preset: default`，从 `default.yaml` 的 `punctuator` 段落取；重新部署后 `langyu.table.bin` 27.7 MB 正常生成，即随包的 89 万条词库 |
+| 装过雾凇拼音的机器上，随包词库不生效，打出来的词跟出厂对不上 | 用户目录里 `default.custom.yaml` 的 `schema_list` 会盖掉随包 `default.yaml` 的收敛结果，里面通常只写 `rime_ice` | 安装时把 `langyu_pinyin` 插到 `schema_list` 第一位，其余方案原样保留；改写前留 `default.custom.yaml.bak-langyu` |
+
+## 〇-2、v1.5.9 修了什么（托盘菜单、更新入口、皮肤与文档）
 
 | 问题 | 原因 | 现在的做法 |
 | --- | --- | --- |
@@ -19,7 +34,7 @@
 | 明文密钥升级加密失败时没有任何提示 | 迁移路径没走提示 | 加密接口不可用就记一条，保存后在工作台提示 |
 | 文档与实现对不上 | — | 版本号统一 v1.5.9；雾凇词库、OpenAI 等待上限、更新开关三处口径改正 |
 
-## 〇-1、v1.5.8 修了什么（升级覆盖与若干遗留项）
+## 〇-3、v1.5.8 修了什么（升级覆盖与若干遗留项）
 
 | 问题 | 原因 | 现在的做法 |
 | --- | --- | --- |

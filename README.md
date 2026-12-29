@@ -30,6 +30,7 @@
 | 场合感知 | 按前台进程识别写作场合（办公 / 聊天 / 代码 / 终端 / 文档 / 邮件），调整输出风格 |
 | 候选词学习 | 沿用 Rime 上游的 user_dict：选过的词下次靠前，零额外体积 |
 | 工作台 | 6 个页面：语音 / 历史 / 词库 / 皮肤 / 输入法 / 设置，WebView2 渲染 |
+| 输入方案 | 随包自带 `langyu_pinyin`（雾凇通用词库 89 万条，每台机器都一样）；若你本机已经配过别的方案，安装时会把狼语拼音插到方案列表第一位，原方案照样留着 |
 | 皮肤 | 极简白、钢青等多套配色 |
 | 隐私 | 配置与历史只落本机 `%APPDATA%\狼语输入法\`，不上传 |
 
@@ -144,7 +145,7 @@ weasel-patch/              上游二进制补丁脚本与 pristine 原件
 | 新增部分 | 语音输入（双引擎）、文本管线、场合感知、Rime 配置桥接、单文件安装器 |
 | 分发边界 | 随包分发**改造过的上游 Weasel 二进制组件**（含 `rime.dll` 引擎、`WinSparkle.dll`、托盘服务进程与词库）；改造方法与对应源码全部公开在 `weasel-patch\` |
 
-按 GPLv3 要求，本项目的完整对应源码随二进制一同提供（`langyu-src-v1.5.9.zip` 与公开仓库 <https://atomgit.com/gcw_8Mf8PeHV/langyu-ime>），步骤见 [docs/构建说明.md](docs/构建说明.md)。完整声明见 [NOTICE.md](NOTICE.md)，许可全文见 [LICENSE](LICENSE)。
+按 GPLv3 要求，本项目的完整对应源码随二进制一同提供（`langyu-src-v1.5.11.zip` 与公开仓库 <https://atomgit.com/gcw_8Mf8PeHV/langyu-ime>），步骤见 [docs/构建说明.md](docs/构建说明.md)。完整声明见 [NOTICE.md](NOTICE.md)，许可全文见 [LICENSE](LICENSE)。
 
 可复现性说明（别把它理解成“安装包能逐字节复现”）：
 

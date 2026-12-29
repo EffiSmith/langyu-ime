@@ -20,6 +20,7 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Threading;
 
 namespace LangYuSetup
 {
@@ -286,23 +287,28 @@ namespace LangYuSetup
                 if (!ImportReg(Path.Combine(imeDir, "reg", "weasel.reg"), installDir, imeDir, out err))
                     return "写入输入法路径失败：" + err;
 
-                p(66, "正在启动输入法服务…");
                 CloseUpdateCheck();
-                StartServer(imeDir, installDir);
-
-                p(72, "正在把输入法加入你的输入法列表…");
-                string lm;
-                AddProfile(imeDir, false, out lm);
-
-                p(76, "正在铺候选窗外观…");
+                // 清掉旧版安装包漏进来的上游/备份残留（新包装进老目录时不会自动删旧文件）
+                foreach (string junk in new string[] { "WeaselServer.exe.bak-brand", "uninstall.exe" })
+                {
+                    try { string jp = Path.Combine(imeDir, junk); if (File.Exists(jp)) File.Delete(jp); } catch { }
+                }
+                // 服务保持停止状态完成外观、方案、词库三件事：服务在跑时铺配置并部署，
+                // 部署是后台异步跑的，这时重启服务会把编译中的词典杀掉重来，用户装完打字就像空的。
+                p(68, "正在铺候选窗外观…");
                 string skinNote = DeploySkin(installDir);
 
-                p(80, "正在首次生成词库（可能要一两分钟）…");
-                DeployRime(imeDir);
+                p(72, "正在接入狼语的拼音方案…");
+                string listNote = EnsureSchemaList();
 
-                p(92, "正在重启输入法服务…");
-                StopServer();
+                p(76, "正在生成词库（首次安装可能要一两分钟，请不要中途关闭）…");
+                string buildNote = DeployRime(imeDir);
+
+                p(92, "正在启动输入法服务…");
                 StartServer(imeDir, installDir);
+                p(94, "正在把输入法加入你的输入法列表…");
+                string lm;
+                AddProfile(imeDir, false, out lm);
 
                 var all = new List<string>();
                 if (pend64 || pend32)
@@ -316,11 +322,9 @@ namespace LangYuSetup
                 {
                     all.Add("检测到本机原先装过小狼毫，接管前已备份它；建议先卸载小狼毫，避免两套服务抢同一个命名管道");
                 }
-                if (HasOwnRimeConfig())
-                {
-                    all.Add("本机原来就有 Rime 配置，方案列表沿用你原来的；想用狼语拼音，在工作台“输入法”页的方案里勾选");
-                }
+                if (listNote != null) all.Add(listNote);
                 if (skinNote != null) all.Add(skinNote);
+                if (buildNote != null) all.Add(buildNote);
                 if (lm != null) all.Add(lm);
                 return all.Count == 0 ? "ok" : ("ok|" + string.Join("；", all.ToArray()));
             }
@@ -452,18 +456,20 @@ namespace LangYuSetup
                     try { dstIsOurs = new FileInfo(dst).Length == new FileInfo(src).Length; } catch { }
                     if (!dstIsOurs && !File.Exists(bk)) { File.Copy(dst, bk, true); }
 
-                    string old = dst + ".replaced";
-                    try { if (File.Exists(old)) File.Delete(old); } catch { }
+                    // 旧文件常被 GUI 进程映射着，改名后的目标名若与上次的 .replaced 撞车且删不掉，
+                    // File.Move 会因目标已存在而失败 —— 这里每次用唯一名字，绝不复用 .replaced。
+                    string old = dst + ".old-" + DateTime.Now.ToString("yyyyMMddHHmmss");
                     bool moved = false;
                     try { File.Move(dst, old); moved = true; } catch { }
                     for (int i = 0; i < 5 && !moved; i++)
                     {
-                        System.Threading.Thread.Sleep(400);
+                        System.Threading.Thread.Sleep(300);
+                        old = dst + ".old-" + Guid.NewGuid().ToString("N").Substring(0, 8);
                         try { File.Move(dst, old); moved = true; } catch { }
                     }
                     if (!moved)
                     {
-                        // 改名都失败说明正被进程映射：登记成重启后替换，不中断安装
+                        // 连改名都失败（极少见）：登记成重启后替换，不中断安装
                         string staged = dst + ".new";
                         try
                         {
@@ -480,7 +486,11 @@ namespace LangYuSetup
                     }
                 }
                 File.Copy(src, dst, true);
-                try { string done = dst + ".replaced"; if (File.Exists(done)) File.Delete(done); } catch { }
+                // 顺手清掉上次失败留下的 .new / .replaced（删不掉的说明被占用，留着不影响）
+                foreach (string tail in new string[] { ".new", ".replaced" })
+                {
+                    try { if (File.Exists(dst + tail)) File.Delete(dst + tail); } catch { }
+                }
                 return true;
             }
             catch (Exception ex) { err = ex.Message; return false; }
@@ -541,6 +551,46 @@ namespace LangYuSetup
                 File.WriteAllText(dst, next, new UTF8Encoding(false));
             }
             catch { }
+        }
+
+        /// <summary>
+        /// 用户目录里如果有 default.custom.yaml，它里面的 schema_list 会盖掉随包 default.yaml 的收敛结果。
+        /// 装过雾凇的人这一项基本只写着 rime_ice，装完狼语打出来的还是他自己那套词库 ——
+        /// 这正是一台机器一个打法、跟出厂对不上的原因。
+        /// 这里只做一件事：把 langyu_pinyin 插到 schema_list 第一位，别的方案原样留着。
+        /// </summary>
+        static string EnsureSchemaList()
+        {
+            try
+            {
+                string rimeDir = Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Rime");
+                string dst = Path.Combine(rimeDir, "default.custom.yaml");
+                if (!File.Exists(dst)) return null;
+
+                string cur = File.ReadAllText(dst, Encoding.UTF8);
+                Match m = Regex.Match(cur, @"(?m)^([ \t]*)schema_list:[^\r\n]*");
+                if (!m.Success) return null;
+                string indent = m.Groups[1].Value + "  ";
+
+                // 已有 langyu_pinyin 就先摘掉，再统一插回第一位，避免重复行
+                Match old = Regex.Match(cur, @"(?m)^[ \t]*-[ \t]*schema:[ \t]*langyu_pinyin[^\r\n]*\r?\n?");
+                string work = old.Success ? cur.Remove(old.Index, old.Length) : cur;
+                Match m2 = Regex.Match(work, @"(?m)^([ \t]*)schema_list:[^\r\n]*");
+                if (!m2.Success) return null;
+
+                string body = work.Insert(m2.Index + m2.Length,
+                    "\r\n" + indent + "- schema: langyu_pinyin");
+                if (body == cur) return null;   // 本来就在第一位，不动
+
+                string bak = dst + ".bak-langyu";
+                try { if (!File.Exists(bak)) File.Copy(dst, bak, true); } catch { }
+                File.WriteAllText(dst, body, new UTF8Encoding(false));
+                return old.Success
+                    ? "已把「狼语拼音」挪到你方案列表的第一位（原来的方案都还在）"
+                    : "已把「狼语拼音」加到你方案列表的第一位（原来的方案都还在）";
+            }
+            catch { return null; }
         }
 
         static void RestoreDll(string dst, string backupName, List<string> notes)
@@ -813,29 +863,91 @@ namespace LangYuSetup
             catch { return false; }
         }
 
-        /// <summary>首次安装时生成用户词库目录 %APPDATA%\Rime，没有它打不出候选词。</summary>
-        static void DeployRime(string imeDir)
+        /// <summary>
+        /// 生成用户词库目录并跑首次部署。必须在 WeaselServer 停止时调用。
+        /// WeaselDeployer.console.exe /deploy 有时会把活交出去自己先退出（实测 0.5 秒就返回），
+        /// 所以不能只看进程退出：要盯 user.yaml 的 last_build_time 和 build\ 下的产物。
+        /// 返回 null 表示已就绪；非 null 为提示语。
+        /// </summary>
+        static string DeployRime(string imeDir)
         {
             string dep = Path.Combine(imeDir, "WeaselDeployer.console.exe");
-            if (!File.Exists(dep)) return;
+            if (!File.Exists(dep)) return null;
             string userRime = Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Rime");
+            string buildDir = Path.Combine(userRime, "build");
+            string userYaml = Path.Combine(userRime, "user.yaml");
+            string tableBin = Path.Combine(buildDir, "langyu.table.bin");
+            string schemaYaml = Path.Combine(buildDir, "langyu_pinyin.schema.yaml");
+            string defaultYaml = Path.Combine(buildDir, "default.yaml");
+            string weaselYaml = Path.Combine(buildDir, "weasel.yaml");
             try
             {
+                if (!Directory.Exists(userRime)) Directory.CreateDirectory(userRime);
+                long t0 = ReadLastBuildTime(userYaml);
+
                 var psi = new ProcessStartInfo(dep, "/deploy");
                 psi.WorkingDirectory = imeDir;
                 psi.UseShellExecute = false;
                 psi.CreateNoWindow = true;
                 var pr = Process.Start(psi);
-                // 首次部署要建词典，最多等 3 分钟；超时就让它在后台继续，不阻塞安装
-                pr.WaitForExit(180000);
+
+                DateTime deadline = DateTime.Now.AddSeconds(240);
+                DateTime lastChange = DateTime.Now;
+                long lastSig = -1;
+                while (DateTime.Now < deadline)
+                {
+                    Thread.Sleep(1500);
+                    long sig = BuildSignature(buildDir);
+                    if (sig != lastSig) { lastSig = sig; lastChange = DateTime.Now; }
+
+                    long tNow = ReadLastBuildTime(userYaml);
+                    bool filesReady = File.Exists(schemaYaml) && File.Exists(tableBin)
+                        && new FileInfo(tableBin).Length > 0 && File.Exists(defaultYaml)
+                        && File.Exists(weaselYaml);
+                    bool buildStampAdvanced = tNow > t0 && (DateTime.Now - lastChange).TotalSeconds >= 2;
+                    bool quietAndReady = filesReady && (DateTime.Now - lastChange).TotalSeconds >= 5
+                        && pr.HasExited;
+                    if (buildStampAdvanced || quietAndReady)
+                    {
+                        return null;
+                    }
+                }
+                return "词库还在后台生成，装完稍等半分钟再打一次字就有了";
             }
-            catch { }
+            catch { return null; }
+            finally
+            {
+                try { if (!Directory.Exists(userRime)) Directory.CreateDirectory(userRime); } catch { }
+            }
+        }
+
+        static long ReadLastBuildTime(string userYaml)
+        {
             try
             {
-                if (!Directory.Exists(userRime)) Directory.CreateDirectory(userRime);
+                if (!File.Exists(userYaml)) return 0;
+                Match m = Regex.Match(File.ReadAllText(userYaml), @"last_build_time:\s*(\d+)");
+                long v; return m.Success && long.TryParse(m.Groups[1].Value, out v) ? v : 0;
             }
-            catch { }
+            catch { return 0; }
+        }
+
+        static long BuildSignature(string buildDir)
+        {
+            try
+            {
+                if (!Directory.Exists(buildDir)) return 0;
+                var files = Directory.GetFiles(buildDir);
+                long acc = files.Length;
+                foreach (string f in files)
+                {
+                    FileInfo fi = new FileInfo(f);
+                    acc += fi.Length + fi.LastWriteTimeUtc.Ticks;
+                }
+                return acc;
+            }
+            catch { return 0; }
         }
     }
 }
