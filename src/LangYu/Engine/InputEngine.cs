@@ -3175,6 +3175,9 @@ namespace LangYu
 
     static class Program
     {
+        // 单实例互斥体必须挂在静态字段上：局部变量一旦被 GC 提前回收，Mutex 随之释放，第二份实例就能起来
+        static Mutex _single;
+
         [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
         [DllImport("user32.dll")] static extern bool SetProcessDpiAwarenessContext(IntPtr ctx);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindow(string cls, string win);
@@ -3257,7 +3260,8 @@ namespace LangYu
             };
 
             bool created;
-            var mtx = new Mutex(true, "LangYu_SingleInstance", out created);
+            _single = new Mutex(true, "LangYu_SingleInstance", out created);
+            var mtx = _single;
             if (!created)
             {
                 IntPtr target = IntPtr.Zero;
@@ -3276,6 +3280,7 @@ namespace LangYu
                 return;
             }
             Application.Run(new TrayApp());
+            GC.KeepAlive(_single);
         }
     }
 

@@ -22,8 +22,10 @@
 using System;
 using System.Diagnostics;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.IO;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Security.Principal;
 using System.Threading;
 using System.Windows.Forms;
@@ -33,17 +35,24 @@ namespace LangYuSetup
 {
     static class Program
     {
+        [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
+
         [STAThread]
         static void Main(string[] args)
         {
+            // 200% 缩放的屏上必须声明 DPI 感知，否则窗口先按 96 DPI 画一遍再被系统拉伸，字就糊
+            try { SetProcessDPIAware(); } catch { }
+
             bool silent = Array.IndexOf(args, "/S") >= 0;
             bool uninstall = Array.IndexOf(args, "/uninstall") >= 0;
+            // --preview：仅用于预览界面外观，不要求管理员、不做任何安装动作
+            bool preview = Array.IndexOf(args, "--preview") >= 0;
 
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
 
             // 装输入法要写 System32 和 HKLM，必须是管理员；不是就以管理员身份重启自己
-            if (!IsAdmin())
+            if (!preview && !IsAdmin())
             {
                 if (Elevate(silent, uninstall)) return;
                 if (!silent)
@@ -398,74 +407,224 @@ namespace LangYuSetup
         }
     }
 
+    // ── 自绘小控件：圆角卡片 / 圆角按钮 / 细进度条 ─────────────────────────
+    static class Gfx
+    {
+        public static GraphicsPath Round(Rectangle r, int rad)
+        {
+            var p = new GraphicsPath();
+            if (rad <= 0) { p.AddRectangle(r); return p; }
+            int d = rad * 2;
+            if (d > r.Width) d = r.Width;
+            if (d > r.Height) d = r.Height;
+            p.AddArc(r.X, r.Y, d, d, 180, 90);
+            p.AddArc(r.Right - d, r.Y, d, d, 270, 90);
+            p.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90);
+            p.AddArc(r.X, r.Bottom - d, d, d, 90, 90);
+            p.CloseFigure();
+            return p;
+        }
+    }
+
+    class Card : Panel
+    {
+        public Color Fill = Color.FromArgb(247, 248, 251);
+        public int R = 12;
+        public Card()
+        {
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint
+                     | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+            BackColor = Color.White;
+        }
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            e.Graphics.Clear(Color.White);
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            using (var p = Gfx.Round(new Rectangle(0, 0, Width - 1, Height - 1), R))
+            using (var b = new SolidBrush(Fill))
+                e.Graphics.FillPath(b, p);
+        }
+    }
+
+    class RoundBtn : Button
+    {
+        public Color Fill = Color.FromArgb(77, 107, 254);
+        public Color Hover = Color.FromArgb(64, 92, 232);
+        public Color TextColor = Color.White;
+        public int R = 10;
+        bool hot;
+        public RoundBtn()
+        {
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint
+                     | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+            FlatStyle = FlatStyle.Flat;
+            FlatAppearance.BorderSize = 0;
+            FlatAppearance.BorderColor = Color.White;
+            BackColor = Color.White;
+            UseVisualStyleBackColor = false;
+        }
+        protected override void OnMouseEnter(EventArgs e) { hot = true; Invalidate(); base.OnMouseEnter(e); }
+        protected override void OnMouseLeave(EventArgs e) { hot = false; Invalidate(); base.OnMouseLeave(e); }
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            e.Graphics.Clear(BackColor);
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            Color face = !Enabled ? Color.FromArgb(203, 208, 218) : (hot ? Hover : Fill);
+            using (var p = Gfx.Round(new Rectangle(0, 0, Width - 1, Height - 1), R))
+            using (var b = new SolidBrush(face))
+                e.Graphics.FillPath(b, p);
+            TextRenderer.DrawText(e.Graphics, Text, Font, ClientRectangle, TextColor,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+        }
+    }
+
+    class SlimBar : Control
+    {
+        int _v;
+        public int Value
+        {
+            get { return _v; }
+            set { int n = value; if (n < 0) n = 0; if (n > 100) n = 100; _v = n; Invalidate(); }
+        }
+        public SlimBar()
+        {
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint
+                     | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+            BackColor = Color.White;
+        }
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            e.Graphics.Clear(Color.White);
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            int h = 6, y = (Height - h) / 2;
+            using (var bp = Gfx.Round(new Rectangle(0, y, Width, h), h / 2))
+            using (var bb = new SolidBrush(Color.FromArgb(233, 236, 243)))
+                e.Graphics.FillPath(bb, bp);
+            int w = (int)((Width - 2) * (_v / 100.0));
+            if (w > 4)
+            {
+                using (var fp = Gfx.Round(new Rectangle(1, y, w, h), h / 2))
+                using (var fb = new SolidBrush(Color.FromArgb(77, 107, 254)))
+                    e.Graphics.FillPath(fb, fp);
+            }
+        }
+    }
+
     class SetupForm : Form
     {
         readonly Label lTitle = new Label();
         readonly Label lInfo = new Label();
-        readonly ProgressBar bar = new ProgressBar();
-        readonly Button btnGo = new Button();
-        readonly Button btnClose = new Button();
+        readonly SlimBar bar = new SlimBar();
+        readonly RoundBtn btnGo = new RoundBtn();
+        readonly RoundBtn btnClose = new RoundBtn();
         readonly Label lHint = new Label();
 
         public SetupForm()
         {
             Text = "狼语输入法 安装程序";
+            try { this.Icon = System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
             FormBorderStyle = FormBorderStyle.FixedSingle;
             MaximizeBox = false;
             StartPosition = FormStartPosition.CenterScreen;
-            ClientSize = new Size(520, 320);
+            ClientSize = new Size(600, 430);
             BackColor = Color.White;
             Font = new Font("Microsoft YaHei UI", 9F);
+            DoubleBuffered = true;
+            // 关掉 WinForms 自动缩放，改在构造末尾按真实 DPI 手动 Scale 一次
+            AutoScaleMode = AutoScaleMode.None;
+
+            // 品牌区：图标 + 名称 + 版本
+            var logo = new PictureBox();
+            logo.SizeMode = PictureBoxSizeMode.Zoom;
+            logo.BackColor = Color.Transparent;
+            logo.SetBounds(32, 30, 50, 50);
+            try { if (Icon != null) logo.Image = Icon.ToBitmap(); } catch { }
 
             lTitle.Text = "狼语输入法";
-            lTitle.Font = new Font("Microsoft YaHei UI", 20F, FontStyle.Bold);
+            lTitle.Font = new Font("Microsoft YaHei UI", 22F, FontStyle.Bold);
             lTitle.ForeColor = Color.FromArgb(16, 20, 36);
-            lTitle.SetBounds(34, 30, 300, 40);
+            lTitle.BackColor = Color.Transparent;
+            lTitle.SetBounds(96, 30, 300, 34);
+
+            var ver = new Label();
+            ver.Text = "v1.5.1 · GNU GPL v3";
+            ver.Font = new Font("Microsoft YaHei UI", 8.5F);
+            ver.ForeColor = Color.FromArgb(152, 160, 176);
+            ver.BackColor = Color.Transparent;
+            ver.SetBounds(98, 64, 240, 18);
 
             var sub = new Label();
-            sub.Text = "按住快捷键说话，松开就上屏";
+            sub.Text = "按住快捷键说话，松开就上屏 —— 同时也是一个能打拼音的中文输入法";
             sub.Font = new Font("Microsoft YaHei UI", 9.5F);
             sub.ForeColor = Color.FromArgb(120, 128, 145);
-            sub.SetBounds(36, 72, 380, 24);
+            sub.BackColor = Color.Transparent;
+            sub.SetBounds(32, 98, 540, 22);
 
-            lInfo.Text = "会装到 C:\\Program Files\\狼语输入法，装完在 Win+Space 里能选到“狼语输入法”打拼音。\n" +
-                         "需要管理员授权，会弹一次确认。";
+            // 三条要点卡片
+            var card = new Card();
+            card.SetBounds(32, 132, 536, 112);
+            string[] pts = new string[] {
+                "①   装到 C:\\Program Files\\狼语输入法（约 30 MB）",
+                "②   装完在 Win+Space 里选「狼语输入法」，直接打拼音",
+                "③   安装需要管理员授权，会弹一次确认"
+            };
+            for (int i = 0; i < pts.Length; i++)
+            {
+                var pl = new Label();
+                pl.Text = pts[i];
+                pl.Font = new Font("Microsoft YaHei UI", 9.5F);
+                pl.ForeColor = Color.FromArgb(58, 66, 84);
+                pl.BackColor = Color.Transparent;
+                pl.SetBounds(18, 12 + i * 32, 500, 24);
+                card.Controls.Add(pl);
+            }
+
+            // 安装状态与进度
+            lInfo.Text = "";
             lInfo.ForeColor = Color.FromArgb(90, 100, 120);
-            lInfo.SetBounds(36, 104, 450, 44);
-
-            bar.SetBounds(36, 156, 448, 8);
-            bar.Style = ProgressBarStyle.Continuous;
-
+            lInfo.BackColor = Color.Transparent;
+            lInfo.SetBounds(32, 248, 536, 22);
+            bar.SetBounds(32, 274, 536, 14);
             lHint.Text = "";
             lHint.ForeColor = Color.FromArgb(120, 128, 145);
-            lHint.SetBounds(36, 170, 448, 24);
+            lHint.BackColor = Color.Transparent;
+            lHint.SetBounds(32, 294, 536, 22);
 
+            // 按钮
             btnGo.Text = "开始安装";
             btnGo.Font = new Font("Microsoft YaHei UI", 10F, FontStyle.Bold);
-            btnGo.ForeColor = Color.White;
-            btnGo.BackColor = Color.FromArgb(77, 107, 254);
-            btnGo.FlatStyle = FlatStyle.Flat;
-            btnGo.FlatAppearance.BorderSize = 0;
-            btnGo.SetBounds(36, 208, 150, 42);
+            btnGo.SetBounds(32, 338, 152, 44);
             btnGo.Click += OnInstallClick;
 
             btnClose.Text = "退出";
-            btnClose.ForeColor = Color.FromArgb(90, 100, 120);
-            btnClose.BackColor = Color.FromArgb(244, 246, 251);
-            btnClose.FlatStyle = FlatStyle.Flat;
-            btnClose.FlatAppearance.BorderSize = 0;
-            btnClose.SetBounds(198, 208, 90, 42);
+            btnClose.Font = new Font("Microsoft YaHei UI", 9.5F);
+            btnClose.Fill = Color.FromArgb(244, 246, 251);
+            btnClose.Hover = Color.FromArgb(232, 235, 244);
+            btnClose.TextColor = Color.FromArgb(90, 100, 120);
+            btnClose.SetBounds(196, 338, 96, 44);
             btnClose.Click += delegate { Close(); };
 
-            Controls.AddRange(new Control[] { lTitle, sub, lInfo, bar, lHint, btnGo, btnClose });
-
+            // 法务
             var legal = new Label();
-            legal.Text = "本程序基于 小狼毫 / Weasel（Rime）改造，依 GNU GPL v3 发布，不提供任何担保。\n" +
-                         "安装目录内附 LICENSE 与 NOTICE.md，源码随安装包提供。";
+            legal.Text = "基于 小狼毫 / Weasel（Rime）改造 · GNU GPL v3 发布 · 不提供任何担保\n" +
+                         "安装目录内附 LICENSE 与 NOTICE.md，源码随安装包提供";
             legal.Font = new Font("Microsoft YaHei UI", 8F);
-            legal.ForeColor = Color.FromArgb(150, 158, 172);
-            legal.SetBounds(36, 264, 460, 34);
-            Controls.Add(legal);
+            legal.ForeColor = Color.FromArgb(162, 170, 184);
+            legal.BackColor = Color.Transparent;
+            legal.SetBounds(32, 392, 536, 32);
+
+            Controls.AddRange(new Control[] { logo, lTitle, ver, sub, card, lInfo, bar, lHint, btnGo, btnClose, legal });
+
+            // 上面全部按 96 DPI 布置，这里按这台屏的真实缩放整体放大一次（200% 屏 → 2.0）
+            try
+            {
+                using (var g = Graphics.FromHwnd(IntPtr.Zero))
+                {
+                    float s = g.DpiX / 96f;
+                    if (s > 1.01f || s < 0.99f) Scale(new SizeF(s, s));
+                }
+            }
+            catch { }
         }
 
         void StartInstall()
