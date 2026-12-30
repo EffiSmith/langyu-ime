@@ -1,12 +1,24 @@
 # NOTICE — 狼语输入法 (LangYu)
 
-**版本**：v1.5.14
+**版本**：v1.5.15
 **版权**：Copyright (C) 2026 EffiSmith
 **许可**：GNU General Public License v3.0（全文见 `LICENSE`）
 
 ---
 
-## 〇、v1.5.14 发布说明（双仓库发布 + 「检查新版本」切到 GitHub + 右键菜单 6/7 项如实描述）
+## 〇、v1.5.15 发布说明（安装器退出码、卸载入口、词库就绪判据）
+
+只改安装器，不动输入法本体（`ime\` 里的二进制与 v1.5.14 完全一致，哈希不变）。
+
+- **静默安装不再骗人**：`Main` 由 `void` 改为 `int`，退出码按约定返回 `0` 成功 / `1` 失败 / `1602` 用户取消 UAC / `3010` 已装好但有文件等重启才换。提权子进程改为 `WaitForExit` 并透传其退出码——此前父进程在子进程刚开始安装时就退出并返回 0，`/S`、winget、SCCM 一律把失败记成成功。
+- **新增安装日志**：静默安装的结论落到 `%ProgramData%\狼语输入法\install.log`（时间、pid、阶段、退出码、结果串），失败可查。
+- **补上自己的卸载入口**：安装时写 `HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\LangYuIME`（`DisplayName=狼语输入法`、`DisplayVersion` 跟随产品版本、`DisplayIcon=langyu.ico`、`UninstallString` 指向 `卸载狼语输入法.exe /uninstall`、`QuietUninstallString` 带 `/S`、`NoModify`/`NoRepair`、`EstimatedSize`），卸载时删除。此前完全没有这一项，用户只能在程序目录里找 .bat。
+- **不再和上游抢卸载入口**：装过官方小狼毫的机器，其 `Uninstall\Weasel` 项曾被品牌化改名成「狼语输入法」，用户点了跑的是上游卸载器（会拆掉 `WeaselServer.exe` 与 `System32\weasel.dll`）。现在安装时检测到该项 `Publisher` 不是 EffiSmith 就把 `DisplayName` 改回「小狼毫」。
+- **词库就绪判据收紧**：`DeployRime` 原来只判「deployer 进程退了 + build 目录安静 2 秒」，而 `WeaselDeployer.console.exe /deploy` 常把活交给后台自己先退出，老用户升级时几乎立刻判成就绪，紧接着启动服务把正在编译的词库杀掉，表现为「装完打字是空的」。现在要求：没有编译进程活着（`WeaselDeployer` / `WeaselServer` / `rime_deployer`）+ build 目录安静 5 秒 + 至少跑够 5 秒。
+- **方案列表写法保护**：`default.custom.yaml` 里 `schema_list` 用 flow 风格（`[{schema: rime_ice}]`）时不再按行插入（会写坏 YAML 导致零候选），改为原样不动并提示在方案菜单里手动选「狼语拼音」。
+- **版本号收敛**：`Installer.AppVersion` 成为界面、卸载项、日志的唯一来源，不再各处手写。
+
+## 〇-0、v1.5.14 发布说明（双仓库发布 + 「检查新版本」切到 GitHub + 右键菜单 6/7 项如实描述）
 
 - **仓库**：主仓库迁到 GitHub `https://github.com/EffiSmith/langyu-ime`，AtomGit `https://atomgit.com/gcw_8Mf8PeHV/langyu-ime` 作为同步镜像，两处代码与 Release 附件保持一致（同一份 `langyu-src-v1.5.14.zip` 与 `langyu-setup-v1.5.14.exe`，SHA256 相同）。
 - **「检查新版本」入口**：从 AtomGit 发布页切到 GitHub 发布页 `https://github.com/EffiSmith/langyu-ime/releases`；仍为纯跳转，后台不发起任何网络请求。
@@ -147,7 +159,7 @@ GPLv3 要求分发可执行文件时一并提供对应源码（Corresponding Sou
 
 获取方式：
 
-- **随安装包同 Release 提供**：`langyu-src-v1.5.14.zip`（与安装程序放在同一个 Release 附件中）
+- **随安装包同 Release 提供**：`langyu-src-v1.5.15.zip`（与安装程序放在同一个 Release 附件中）
 - **公开仓库**：主仓库 `https://github.com/EffiSmith/langyu-ime`；同步镜像 `https://atomgit.com/gcw_8Mf8PeHV/langyu-ime`
 - 构建步骤见 `docs/构建说明.md` 与 `weasel-patch/README.md`
 

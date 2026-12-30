@@ -38,8 +38,14 @@ namespace LangYuSetup
     {
         [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
 
+        // 退出码约定：脚本 / winget / SCCM / Intune 全靠它判成败，任何失败都不能再返回 0。
+        public const int ExitOk = 0;
+        public const int ExitFail = 1;
+        public const int ExitCancelled = 1602;   // ERROR_INSTALL_USEREXIT：用户点了 UAC 的“否”
+        public const int ExitReboot = 3010;      // ERROR_SUCCESS_REBOOT_REQUIRED：装好了，但有文件等重启才换
+
         [STAThread]
-        static void Main(string[] args)
+        static int Main(string[] args)
         {
             // 200% 缩放的屏上必须声明 DPI 感知，否则窗口先按 96 DPI 画一遍再被系统拉伸，字就糊
             try { SetProcessDPIAware(); } catch { }
@@ -55,7 +61,13 @@ namespace LangYuSetup
             // 装输入法要写 System32 和 HKLM，必须是管理员；不是就以管理员身份重启自己
             if (!preview && !IsAdmin())
             {
-                if (Elevate(silent, uninstall)) return;
+                // 提权后必须等子进程跑完并把它的退出码交出去。
+                // 以前这里启动完就 return，调用方拿到的是「安装还没开始」的 0，失败全被当成功。
+                int? child = Elevate(silent, uninstall);
+                if (child.HasValue) return child.Value;
+
+                WriteLog(uninstall ? "uninstall" : "install",
+                    "提权被取消，或无法启动提权进程，安装没有进行", ExitCancelled);
                 if (!silent)
                 {
                     MessageBox.Show(
@@ -63,31 +75,69 @@ namespace LangYuSetup
                         "刚才的授权被取消了，安装没有进行。需要安装时再双击一次就好。",
                         "狼语输入法", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 }
-                return;
+                return ExitCancelled;
             }
 
             if (uninstall)
             {
                 string r = Installer.Uninstall(null);
-                if (silent) Console.WriteLine(r);
+                bool ok = IsOk(r);
+                int code = ok ? ExitOk : ExitFail;
+                WriteLog("uninstall", r, code);
+                if (silent)
+                {
+                    try { Console.Out.WriteLine(r); } catch { }
+                }
                 else
                 {
                     MessageBox.Show(
-                        r == "ok" || r.StartsWith("ok|")
+                        ok
                             ? "狼语输入法已卸载。\n\n你的设置和识别历史还在 %APPDATA%\\狼语输入法 里，\n要彻底清除可以自己删掉这个文件夹。"
                             : r,
                         "狼语输入法 卸载", MessageBoxButtons.OK,
-                        r.StartsWith("ok") ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
+                        ok ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
                 }
-                return;
+                return code;
             }
 
             if (silent)
             {
-                Console.WriteLine(Installer.Run(null));
-                return;
+                string r = Installer.Run(null);
+                bool ok = IsOk(r);
+                int code = !ok ? ExitFail : (Installer.LastZipDeferredCount > 0 ? ExitReboot : ExitOk);
+                WriteLog("install", r, code);
+                try { Console.Out.WriteLine(r); } catch { }
+                return code;
             }
             Application.Run(new SetupForm());
+            return ExitOk;
+        }
+
+        /// <summary>安装器内部约定：成功一律以 "ok" 开头（可以带 "|" 后的提示语）。</summary>
+        static bool IsOk(string r)
+        {
+            return r == "ok" || (r != null && r.StartsWith("ok", StringComparison.Ordinal));
+        }
+
+        /// <summary>
+        /// 静默安装没有界面，成败原因只能落到日志里给用户和分发渠道看。
+        /// 位置：%ProgramData%\狼语输入法\install.log（管理员进程可写，普通用户可读）。
+        /// </summary>
+        static void WriteLog(string stage, string message, int code)
+        {
+            try
+            {
+                string dir = Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "狼语输入法");
+                if (!Directory.Exists(dir)) Directory.CreateDirectory(dir);
+                if (message != null && message.Length > 2000) message = message.Substring(0, 2000) + "…";
+                string line = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss")
+                    + "  pid=" + Process.GetCurrentProcess().Id
+                    + "  [" + stage + "]  exit=" + code + "  " + (message == null ? "" : message);
+                File.AppendAllText(Path.Combine(dir, "install.log"), line + "\r\n",
+                    new System.Text.UTF8Encoding(false));
+            }
+            catch { }
         }
 
         static bool IsAdmin()
@@ -102,7 +152,12 @@ namespace LangYuSetup
             catch { return false; }
         }
 
-        static bool Elevate(bool silent, bool uninstall)
+        /// <summary>
+        /// 以管理员身份重启自己，并等它跑完。
+        /// 返回子进程退出码；UAC 被点“否”或提权进程根本起不来时返回 null。
+        /// 必须等：静默安装的父进程提前退出，调用方拿到 0 就等于把失败当成功。
+        /// </summary>
+        static int? Elevate(bool silent, bool uninstall)
         {
             try
             {
@@ -113,10 +168,12 @@ namespace LangYuSetup
                 psi.Arguments = a.Trim();
                 psi.Verb = "runas";
                 psi.UseShellExecute = true;
-                Process.Start(psi);
-                return true;
+                var pr = Process.Start(psi);
+                if (pr == null) return null;
+                pr.WaitForExit();
+                try { return pr.ExitCode; } catch { return null; }
             }
-            catch { return false; }
+            catch { return null; }
         }
     }
 
@@ -135,6 +192,9 @@ namespace LangYuSetup
         public static string ImeDir { get { return Path.Combine(TargetDir, "ime"); } }
         public static string ExePath { get { return Path.Combine(TargetDir, "狼语输入法.exe"); } }
         public static string UninstExe { get { return Path.Combine(TargetDir, "卸载狼语输入法.exe"); } }
+
+        /// <summary>产品版本：界面、卸载项、日志共用这一个值，别再各处手写。</summary>
+        public const string AppVersion = "1.5.15";
 
         public static bool WebView2Ready()
         {
@@ -259,6 +319,9 @@ namespace LangYuSetup
                 catch { }
 
                 WriteUninstaller();
+                // 「设置 → 应用」里的卸载入口 + 把上游小狼毫那一项的名字改回去，别和它抢入口
+                WriteUninstallEntry();
+                DetachUpstreamUninstallName();
 
                 p(99, "正在启动狼语输入法…");
                 try
@@ -305,6 +368,7 @@ namespace LangYuSetup
                 RemoveShortcuts();
 
                 p(90, "正在删除程序文件…");
+                RemoveUninstallEntry();
                 try
                 {
                     // 只删自己装的东西；用户配置在 %APPDATA%，不动
@@ -480,6 +544,83 @@ namespace LangYuSetup
             catch { }
         }
 
+        /// <summary>「设置 → 应用」里自己那一项，统一放在这个键下。</summary>
+        const string OwnUninstallKey = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\LangYuIME";
+
+        /// <summary>
+        /// 写自己的卸载项。
+        /// 以前完全没写：用户只能翻到程序目录里找那个 .bat，而装过官方小狼毫的机器上，
+        /// 「设置 → 应用」里唯一像狼语的那一项其实是上游的（点它跑的是上游卸载器，
+        /// 会把 WeaselServer 和 System32\weasel.dll 一起拆掉）。
+        /// </summary>
+        static void WriteUninstallEntry()
+        {
+            try
+            {
+                long size = 0;
+                try
+                {
+                    foreach (string f in Directory.GetFiles(TargetDir, "*", SearchOption.AllDirectories))
+                        size += new FileInfo(f).Length;
+                }
+                catch { }
+                using (var hklm = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64))
+                using (var k = hklm.CreateSubKey(OwnUninstallKey, true))
+                {
+                    if (k == null) return;
+                    k.SetValue("DisplayName", "狼语输入法");
+                    k.SetValue("DisplayVersion", AppVersion);
+                    k.SetValue("Publisher", "EffiSmith");
+                    k.SetValue("InstallLocation", TargetDir);
+                    k.SetValue("DisplayIcon", Path.Combine(TargetDir, "langyu.ico"));
+                    k.SetValue("UninstallString", "\"" + UninstExe + "\" /uninstall");
+                    k.SetValue("QuietUninstallString", "\"" + UninstExe + "\" /uninstall /S");
+                    k.SetValue("NoModify", 1, RegistryValueKind.DWord);
+                    k.SetValue("NoRepair", 1, RegistryValueKind.DWord);
+                    if (size > 0) k.SetValue("EstimatedSize", (int)(size / 1024), RegistryValueKind.DWord);
+                }
+            }
+            catch { }
+        }
+
+        static void RemoveUninstallEntry()
+        {
+            foreach (var view in new RegistryView[] { RegistryView.Registry64, RegistryView.Registry32 })
+            {
+                try
+                {
+                    using (var hklm = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, view))
+                        hklm.DeleteSubKeyTree(OwnUninstallKey, false);
+                }
+                catch { }
+            }
+        }
+
+        /// <summary>
+        /// 装过官方小狼毫的机器：它自己的卸载项 DisplayName 被品牌化脚本改成了「狼语输入法」。
+        /// 那不是我们的项（Publisher 是上游的、UninstallString 指向 Rime 目录），
+        /// 名字改回「小狼毫」，别让用户点了以后把输入法本体拆坏。
+        /// </summary>
+        static void DetachUpstreamUninstallName()
+        {
+            try
+            {
+                using (var hklm = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64))
+                using (var k = hklm.OpenSubKey(
+                    @"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\Weasel", true))
+                {
+                    if (k == null) return;
+                    string name = Convert.ToString(k.GetValue("DisplayName"));
+                    string pub = Convert.ToString(k.GetValue("Publisher"));
+                    if (string.IsNullOrEmpty(name)) return;
+                    if (name.IndexOf("狼语", StringComparison.Ordinal) < 0) return;
+                    if (pub != null && pub.IndexOf("EffiSmith", StringComparison.OrdinalIgnoreCase) >= 0) return;
+                    k.SetValue("DisplayName", "小狼毫");
+                }
+            }
+            catch { }
+        }
+
         static void WriteUninstaller()
         {
             try
@@ -642,7 +783,7 @@ namespace LangYuSetup
             lTitle.SetBounds(96, 30, 300, 34);
 
             var ver = new Label();
-            ver.Text = "v1.5.14 · GNU GPL v3";
+            ver.Text = "v" + Installer.AppVersion + " · GNU GPL v3";
             ver.Font = new Font("Microsoft YaHei UI", 8.5F);
             ver.ForeColor = Color.FromArgb(152, 160, 176);
             ver.BackColor = Color.Transparent;

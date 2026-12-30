@@ -47,7 +47,7 @@ It is not a rebadged upstream installer: voice recognition, text pipeline and co
 
 ### Install
 
-1. Download `langyu-setup-v1.5.14.exe` from Releases
+1. Download `langyu-setup-v1.5.15.exe` from Releases
 2. Run it (installs to `C:\Program Files\狼语输入法`, one UAC prompt)
 3. Press `Win+Space` and pick 狼语输入法, then type pinyin; hold-to-talk uses **Alt**
 4. A desktop shortcut opens the workbench
@@ -159,7 +159,7 @@ This project is a **derivative work** of [Weasel (小狼毫)](https://github.com
 | Added by this project | Voice input (two engines), text pipeline, context awareness, Rime config bridge, single-file installer |
 | Distribution boundary | Bundles **patched upstream Weasel binaries** (`rime.dll`, `WinSparkle.dll`, tray service, dictionaries); the patch method and corresponding source are published in `weasel-patch\` |
 
-Under GPLv3 the complete corresponding source is provided alongside the binaries: `langyu-src-v1.5.14.zip` in the same Release, plus the public repositories <https://github.com/EffiSmith/langyu-ime> (mirror <https://atomgit.com/gcw_8Mf8PeHV/langyu-ime>). See [docs/构建说明.md](docs/构建说明.md) for steps, [NOTICE.md](NOTICE.md) for the full statement and [LICENSE](LICENSE) for the licence text. The source archive also ships `weasel-menu-patch/` — a C++ source-level patch against upstream tag `0.18.0` (removes the five upstream entries, kills `rime.im/docs/`, rebrands the rest), for anyone compiling upstream from source.
+Under GPLv3 the complete corresponding source is provided alongside the binaries: `langyu-src-v1.5.15.zip` in the same Release, plus the public repositories <https://github.com/EffiSmith/langyu-ime> (mirror <https://atomgit.com/gcw_8Mf8PeHV/langyu-ime>). See [docs/构建说明.md](docs/构建说明.md) for steps, [NOTICE.md](NOTICE.md) for the full statement and [LICENSE](LICENSE) for the licence text. The source archive also ships `weasel-menu-patch/` — a C++ source-level patch against upstream tag `0.18.0` (removes the five upstream entries, kills `rime.im/docs/`, rebrands the rest), for anyone compiling upstream from source.
 
 Reproducibility (do not read this as “the installer is byte-identical”):
 

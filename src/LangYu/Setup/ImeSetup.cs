@@ -617,6 +617,10 @@ namespace LangYuSetup
                 string cur = File.ReadAllText(dst, Encoding.UTF8);
                 Match m = Regex.Match(cur, @"(?m)^([ \t]*)schema_list:[^\r\n]*");
                 if (!m.Success) return null;
+                // flow 风格（schema_list: [{schema: rime_ice}]）按行插入会把 YAML 写坏，
+                // 这种情况宁可不改，也不能让用户装完一个候选都没有。
+                if (m.Value.IndexOf('[') >= 0)
+                    return "你的方案列表是单行写法，狼语拼音没能自动加进去；打字时在方案菜单里选「狼语拼音」即可";
                 string indent = m.Groups[1].Value + "  ";
 
                 // 已有 langyu_pinyin 就先摘掉，再统一插回第一位，避免重复行
@@ -1019,6 +1023,7 @@ namespace LangYuSetup
                 var pr = Process.Start(psi);
 
                 DateTime deadline = DateTime.Now.AddSeconds(240);
+                DateTime started = DateTime.Now;
                 DateTime lastChange = DateTime.Now;
                 long lastSig = -1;
                 while (DateTime.Now < deadline)
@@ -1031,9 +1036,23 @@ namespace LangYuSetup
                     bool filesReady = File.Exists(schemaYaml) && File.Exists(tableBin)
                         && new FileInfo(tableBin).Length > 0 && File.Exists(defaultYaml)
                         && File.Exists(weaselYaml);
-                    bool buildStampAdvanced = tNow > t0 && (DateTime.Now - lastChange).TotalSeconds >= 2;
-                    bool quietAndReady = filesReady && (DateTime.Now - lastChange).TotalSeconds >= 5
-                        && pr.HasExited;
+                    // 关键：deployer 常把活交给后台、自己 0.5 秒就退出（见上面注释）。
+                    // 以前只判 pr.HasExited + 静默 2 秒，老用户升级时第一次轮询就判“就绪”，
+                    // 紧接着 StartServer 把正在编译的词库杀掉 —— 用户看到的是「装完打字是空的」。
+                    // 现在必须：没有编译进程活着 + build 目录安静 5 秒 + 至少跑够 5 秒。
+                    bool buildRunning = BuildProcessAlive();
+                    bool settled = !buildRunning
+                        && (DateTime.Now - lastChange).TotalSeconds >= 5
+                        && (DateTime.Now - started).TotalSeconds >= 5;
+                    bool freshTable = false;
+                    try
+                    {
+                        freshTable = File.Exists(tableBin)
+                            && new FileInfo(tableBin).LastWriteTime >= started.AddSeconds(-2);
+                    }
+                    catch { }
+                    bool buildStampAdvanced = tNow > t0 && settled && freshTable;
+                    bool quietAndReady = filesReady && settled;
                     if (buildStampAdvanced || quietAndReady)
                     {
                         return null;
@@ -1046,6 +1065,19 @@ namespace LangYuSetup
             {
                 try { if (!Directory.Exists(userRime)) Directory.CreateDirectory(userRime); } catch { }
             }
+        }
+
+        /// <summary>
+        /// 是否还有编译进程在跑：deployer 本体、它的 console 版，以及被它拉起来干活的 server。
+        /// 判断“词库是不是真的编完了”要靠这一条，不能只看自己起的那个进程退没退。
+        /// </summary>
+        static bool BuildProcessAlive()
+        {
+            foreach (string n in new string[] { "WeaselDeployer", "WeaselServer", "rime_deployer" })
+            {
+                try { if (Process.GetProcessesByName(n).Length > 0) return true; } catch { }
+            }
+            return false;
         }
 
         static long ReadLastBuildTime(string userYaml)

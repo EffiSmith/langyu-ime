@@ -151,7 +151,7 @@ weasel-patch/              上游二进制补丁脚本与 pristine 原件
 | 新增部分 | 语音输入（双引擎）、文本管线、场合感知、Rime 配置桥接、单文件安装器 |
 | 分发边界 | 随包分发**改造过的上游 Weasel 二进制组件**（含 `rime.dll` 引擎、`WinSparkle.dll`、托盘服务进程与词库）；改造方法与对应源码全部公开在 `weasel-patch\` |
 
-按 GPLv3 要求，本项目的完整对应源码随二进制一同提供（同一 Release 中的 `langyu-src-v1.5.14.zip` 与公开仓库 <https://github.com/EffiSmith/langyu-ime>（镜像 <https://atomgit.com/gcw_8Mf8PeHV/langyu-ime>）），步骤见 [docs/构建说明.md](docs/构建说明.md)。完整声明见 [NOTICE.md](NOTICE.md)，许可全文见 [LICENSE](LICENSE)。源码包另附 `weasel-menu-patch/`：针对上游 tag `0.18.0` 的 C++ 源码级右键菜单补丁（删 5 项、封死 `rime.im/docs/`、保留项狼语品牌化），供从源码编译上游时使用。
+按 GPLv3 要求，本项目的完整对应源码随二进制一同提供（同一 Release 中的 `langyu-src-v1.5.15.zip` 与公开仓库 <https://github.com/EffiSmith/langyu-ime>（镜像 <https://atomgit.com/gcw_8Mf8PeHV/langyu-ime>）），步骤见 [docs/构建说明.md](docs/构建说明.md)。完整声明见 [NOTICE.md](NOTICE.md)，许可全文见 [LICENSE](LICENSE)。源码包另附 `weasel-menu-patch/`：针对上游 tag `0.18.0` 的 C++ 源码级右键菜单补丁（删 5 项、封死 `rime.im/docs/`、保留项狼语品牌化），供从源码编译上游时使用。
 
 可复现性说明（别把它理解成“安装包能逐字节复现”）：
 
