@@ -4,6 +4,8 @@
 
 ![狼语输入法](docs/promo/png/hero-16x9.png)
 
+![工作台巡览：语音输入 / 词库 / 输入法 / 设置](docs/promo/png/langyu-workbench.gif)
+
 - 作者：EffiSmith
 - 许可：[GPLv3](LICENSE)
 - 派生声明：[NOTICE.md](NOTICE.md)

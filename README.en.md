@@ -4,6 +4,8 @@ A Chinese input method for Windows with **built-in dual-engine voice dictation**
 
 ![LangYu IME](docs/promo/png/hero-16x9.png)
 
+![Workbench tour: voice input, dictionary, keyboard, settings](docs/promo/png/langyu-workbench.gif)
+
 - Author: EffiSmith
 - License: [GPLv3](LICENSE)
 - Derivative-work notice: [NOTICE.md](NOTICE.md) (Chinese)
