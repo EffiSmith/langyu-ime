@@ -1,0 +1,53 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<style>
+  html,body{margin:0;padding:0;width:1200px;height:675px;overflow:hidden;
+    font-family:"Microsoft YaHei","Segoe UI",sans-serif;background:#0d2429;}
+  .wrap{position:relative;width:1200px;height:675px;box-sizing:border-box;padding:64px 72px;
+    background:
+      radial-gradient(1100px 520px at 88% -10%, #17484f 0%, rgba(23,72,79,0) 62%),
+      radial-gradient(900px 420px at -10% 110%, #123c46 0%, rgba(18,60,70,0) 60%),
+      linear-gradient(135deg,#0b1f23 0%,#0f2b33 58%,#12333b 100%);}
+  .grid{position:absolute;inset:0;opacity:.16;
+    background-image:linear-gradient(rgba(255,255,255,.06) 1px,transparent 1px),
+                     linear-gradient(90deg,rgba(255,255,255,.06) 1px,transparent 1px);
+    background-size:44px 44px;}
+  .kicker{position:relative;display:inline-flex;align-items:center;gap:10px;
+    font-size:15px;letter-spacing:.14em;color:#7fd3d8;font-weight:600;}
+  .kicker i{display:inline-block;width:8px;height:8px;border-radius:50%;background:#37c2c9;}
+  h1{position:relative;margin:26px 0 0;font-size:57px;line-height:1.22;color:#f2fbfb;
+    letter-spacing:.6px;font-weight:800;}
+  h1 em{font-style:normal;color:#57d3da;}
+  .sub{position:relative;margin-top:24px;font-size:20px;color:#9dbcc2;line-height:1.6;}
+  .tags{position:relative;margin-top:34px;display:flex;gap:12px;}
+  .tags span{font-size:15px;color:#bfe6e9;border:1px solid rgba(87,211,218,.42);
+    border-radius:999px;padding:8px 16px;background:rgba(87,211,218,.07);}
+  .code{position:absolute;right:56px;bottom:58px;width:452px;
+    background:rgba(4,18,21,.72);border:1px solid rgba(87,211,218,.22);border-radius:14px;
+    padding:20px 22px;font-family:Consolas,"Cascadia Mono",monospace;font-size:14.5px;
+    line-height:1.85;color:#8fb6bb;box-shadow:0 18px 46px rgba(0,0,0,.4);}
+  .code .ln{white-space:pre;}
+  .code .k{color:#57d3da;} .code .s{color:#d8b46a;} .code .c{color:#5b7f84;} .code .r{color:#ff8f8f;}
+  .badge{position:absolute;right:56px;top:64px;font-size:14px;color:#8fb6bb;
+    font-family:Consolas,monospace;letter-spacing:.06em;}
+  .rule{position:absolute;left:72px;bottom:58px;width:120px;height:3px;background:#37c2c9;border-radius:2px;}
+  .foot{position:absolute;left:72px;bottom:34px;font-size:14px;color:#6f9298;}
+</style></head>
+<body><div class="wrap">
+  <div class="grid"></div>
+  <div class="badge">Weasel 0.18.0 · C++ / Win32</div>
+  <div class="kicker"><i></i>Windows 输入法改造实录</div>
+  <h1>把 Weasel 右键菜单<br>和 <em>rime.im</em> 链接<br>清零的两种改法</h1>
+  <div class="sub">两套菜单、三层过滤：源码级补丁与二进制资源重写</div>
+  <div class="tags"><span>C++</span><span>Win32 资源</span><span>开源合规</span></div>
+  <div class="code">
+    <div class="ln"><span class="c">// 只改 .rc 改不掉语言栏右击那份</span></div>
+    <div class="ln"><span class="k">IDR_MENU_POPUP</span> MENU</div>
+    <div class="ln"><span class="r">-</span> <span class="s">"用户词典管理 (&amp;D)"</span>  <span class="c">40010</span></div>
+    <div class="ln"><span class="r">-</span> <span class="s">"帮助文档 (&amp;H)"</span>      <span class="c">40009</span></div>
+    <div class="ln"><span class="r">-</span> <span class="s">"检查新版本 (&amp;U)"</span>    <span class="c">40003</span></div>
+    <div class="ln"><span class="k">+</span> <span class="s">"狼语设置 (&amp;S)"</span>      <span class="c">40008</span></div>
+  </div>
+  <div class="rule"></div>
+  <div class="foot">源码级 diff ｜ UpdateResource 重写 ｜ 逐字节比对</div>
+</div></body></html>
