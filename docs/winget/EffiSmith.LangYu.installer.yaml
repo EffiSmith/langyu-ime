@@ -20,6 +20,6 @@ AppsAndFeaturesEntries:
 Installers:
   - Architecture: x64
     InstallerUrl: https://github.com/EffiSmith/langyu-ime/releases/download/v1.5.15/langyu-setup-v1.5.15.exe
-    InstallerSha256: 39025C53C23386F04E69BF9B8629CA1400C418ACB23E1385121A31C9FC86E553
+    InstallerSha256: 3889D7C71CC9260A368E6D1D19DD4EEA3598A312ABFE56B4909736B1E1BF0204
 ManifestType: installer
 ManifestVersion: 1.6.0
