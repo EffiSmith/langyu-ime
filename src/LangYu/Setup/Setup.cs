@@ -194,7 +194,7 @@ namespace LangYuSetup
         public static string UninstExe { get { return Path.Combine(TargetDir, "卸载狼语输入法.exe"); } }
 
         /// <summary>产品版本：界面、卸载项、日志共用这一个值，别再各处手写。</summary>
-        public const string AppVersion = "1.5.15";
+        public const string AppVersion = "1.5.16";
 
         public static bool WebView2Ready()
         {

@@ -21,14 +21,14 @@
 ## 提交流程
 
 1. Fork `microsoft/winget-pkgs`
-2. 把四个文件放到 `manifests/e/EffiSmith/LangYu/1.5.15/`
+2. 把四个文件放到 `manifests/e/EffiSmith/LangYu/1.5.16/`
 3. 本地校验（装了 winget 的 Win11 直接可用）：
    ```powershell
-   winget validate --manifest manifests\e\EffiSmith\LangYu\1.5.15
+   winget validate --manifest manifests\e\EffiSmith\LangYu\1.5.16
    ```
 4. 提交 PR，标题固定格式：
    ```
-   New package: EffiSmith.LangYu version 1.5.15
+   New package: EffiSmith.LangYu version 1.5.16
    ```
 5. PR 正文按模板勾选：已测试 `winget install`、已确认静默安装、已确认卸载。
 
@@ -44,5 +44,5 @@
 ## 发版后怎么更新
 
 ```powershell
-wingetcreate update EffiSmith.LangYu --version 1.5.15 --urls "https://github.com/EffiSmith/langyu-ime/releases/download/v1.5.15/langyu-setup-v1.5.15.exe" --submit
+wingetcreate update EffiSmith.LangYu --version 1.5.16 --urls "https://github.com/EffiSmith/langyu-ime/releases/download/v1.5.16/langyu-setup-v1.5.16.exe" --submit
 ```

@@ -1,6 +1,6 @@
 # yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.6.0.schema.json
 PackageIdentifier: EffiSmith.LangYu
-PackageVersion: 1.5.15
+PackageVersion: 1.5.16
 InstallerLocale: zh-CN
 InstallerType: exe
 Scope: machine
@@ -16,10 +16,10 @@ UpgradeBehavior: install
 AppsAndFeaturesEntries:
   - DisplayName: 狼语输入法
     Publisher: EffiSmith
-    DisplayVersion: 1.5.15
+    DisplayVersion: 1.5.16
 Installers:
   - Architecture: x64
-    InstallerUrl: https://github.com/EffiSmith/langyu-ime/releases/download/v1.5.15/langyu-setup-v1.5.15.exe
-    InstallerSha256: 3889D7C71CC9260A368E6D1D19DD4EEA3598A312ABFE56B4909736B1E1BF0204
+    InstallerUrl: https://github.com/EffiSmith/langyu-ime/releases/download/v1.5.16/langyu-setup-v1.5.16.exe
+    InstallerSha256: B68D4D9707B66D434AC085B0D060E81A185AB5D16B5E7629A9810015B1D22FD4
 ManifestType: installer
 ManifestVersion: 1.6.0

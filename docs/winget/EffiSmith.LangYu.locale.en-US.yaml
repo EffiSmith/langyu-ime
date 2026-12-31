@@ -1,6 +1,6 @@
 # yaml-language-server: $schema=https://aka.ms/winget-manifest.locale.1.6.0.schema.json
 PackageIdentifier: EffiSmith.LangYu
-PackageVersion: 1.5.15
+PackageVersion: 1.5.16
 PackageLocale: en-US
 Publisher: EffiSmith
 PublisherUrl: https://github.com/EffiSmith
@@ -26,6 +26,6 @@ Tags:
   - speech-to-text
   - rime
   - weasel
-ReleaseNotesUrl: https://github.com/EffiSmith/langyu-ime/releases/tag/v1.5.15
+ReleaseNotesUrl: https://github.com/EffiSmith/langyu-ime/releases/tag/v1.5.16
 ManifestType: locale
 ManifestVersion: 1.6.0

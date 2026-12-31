@@ -18,6 +18,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
+using Microsoft.Win32;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
@@ -287,6 +288,31 @@ namespace LangYuSetup
                 if (!ImportReg(Path.Combine(imeDir, "reg", "weasel.reg"), installDir, imeDir, out err))
                     return "写入输入法路径失败：" + err;
 
+                // 只留简体大陆一个语言项，并把老版本多发的那几条清掉
+                int trimmed = TrimLanguageProfiles();
+
+                p(62, "正在自检输入法注册…");
+                bool regOk, regOk2;
+                string regRep;
+                CheckRegistrationNow(pend64, pend32, out regRep, out regOk);
+                if (!regOk)
+                {
+                    // 一次重试：常见原因是刚部署的 dll 被杀软锁住、或别家安装器同时写了这些键
+                    p(64, "注册自检没通过，正在重写一次…");
+                    ImportReg(Path.Combine(imeDir, "reg", "tip.reg"), installDir, imeDir, out err);
+                    ImportReg(Path.Combine(imeDir, "reg", "clsid64.reg"), installDir, imeDir, out err);
+                    ImportReg(Path.Combine(imeDir, "reg", "clsid32.reg"), installDir, imeDir, out err);
+                    ImportReg(Path.Combine(imeDir, "reg", "weasel.reg"), installDir, imeDir, out err);
+                    TrimLanguageProfiles();
+                    CheckRegistrationNow(pend64, pend32, out regRep, out regOk2);
+                    regOk = regOk2;
+                }
+                if (!regOk)
+                {
+                    // 装出来的东西切不过去，宁可让用户看到失败，也不要让他自己去猜
+                    return "输入法注册自检没通过（" + regRep + "）；装出来的输入法在 Win+Space 里会切不过去，请把这段报错发我";
+                }
+
                 CloseUpdateCheck();
                 // 清掉旧版安装包漏进来的上游/备份残留（新包装进老目录时不会自动删旧文件）
                 foreach (string junk in new string[] { "WeaselServer.exe.bak-brand", "uninstall.exe" })
@@ -326,6 +352,7 @@ namespace LangYuSetup
                 if (skinNote != null) all.Add(skinNote);
                 if (buildNote != null) all.Add(buildNote);
                 if (lm != null) all.Add(lm);
+                all.Add("注册自检：" + regRep + (trimmed > 0 ? "；已清掉 " + trimmed + " 个多余语言项" : ""));
                 return all.Count == 0 ? "ok" : ("ok|" + string.Join("；", all.ToArray()));
             }
             catch (Exception ex)
@@ -883,11 +910,40 @@ namespace LangYuSetup
             try
             {
                 if (!File.Exists(templatePath)) { err = "缺少模板 " + Path.GetFileName(templatePath); return false; }
+
+                // 四个占位符必须先有值：任何一个解析成空，写进去的就是 @=""，
+                // 结果是系统里看得见名字、Win+Space 切不过去（COM 找不到 DLL、服务找不到安装目录）。
+                // 宁可当场失败，也不要静默装出一个坏掉的输入法。
+                if (string.IsNullOrWhiteSpace(installDir) || string.IsNullOrWhiteSpace(imeDir)
+                    || string.IsNullOrWhiteSpace(Sys32) || string.IsNullOrWhiteSpace(SysWow))
+                {
+                    err = string.Format("占位符取到了空值（安装目录={0}，本体目录={1}），为避免写坏注册已中止",
+                        installDir ?? "空", imeDir ?? "空");
+                    return false;
+                }
+
                 string txt = File.ReadAllText(templatePath, Encoding.Unicode);
                 txt = txt.Replace("__INSTALLDIR__", Esc(installDir))
                          .Replace("__IMEROOT__", Esc(imeDir))
                          .Replace("__SYS32__", Esc(Sys32))
                          .Replace("__SYSWOW64__", Esc(SysWow));
+
+                // 替换完还有占位符残留，说明模板里写了没实现的键，导入出去就是字面量 __XXX__。
+                Match left = Regex.Match(txt, "__[A-Z0-9]{2,}__");
+                if (left.Success) { err = "模板 " + Path.GetFileName(templatePath) + " 里还有没人替换的占位符 " + left.Value; return false; }
+
+                // 模板里若出现空默认值，导入就是空注册值，同样会切不过去。
+                if (Regex.IsMatch(txt, @"(?m)^@=""[ \t]*""")) { err = "模板 " + Path.GetFileName(templatePath) + " 里有空的默认值 @=\"\""; return false; }
+
+                // 留一份实际导入的 .reg，装出问题能直接看写进去的到底是什么。
+                try
+                {
+                    string keep = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "狼语输入法", "reg-last");
+                    if (!Directory.Exists(keep)) Directory.CreateDirectory(keep);
+                    File.WriteAllText(Path.Combine(keep, Path.GetFileName(templatePath)), txt, Encoding.Unicode);
+                }
+                catch { }
+
                 tmp = Path.Combine(Path.GetTempPath(), "langyu_" + Guid.NewGuid().ToString("N") + ".reg");
                 File.WriteAllText(tmp, txt, Encoding.Unicode);
 
@@ -911,6 +967,82 @@ namespace LangYuSetup
             }
             catch (Exception ex) { err = ex.Message; return false; }
             finally { try { if (tmp != null && File.Exists(tmp)) File.Delete(tmp); } catch { } }
+        }
+
+        // ---------------------------------------------------------------- 注册自检
+        // 装完必须自己读回来验一遍：CLSID 指向的核心 DLL、Rime\Weasel 的安装目录、
+        // 语言项的图标文件。三处任意一处为空，用户看到的就是「列表里有名字、切不过去」。
+        // 不靠「reg import 返回 0」当成功——它没报错也可能是空值。
+
+        static string ReadStr(string subKey, string valueName)
+        {
+            try
+            {
+                using (RegistryKey k = Registry.LocalMachine.OpenSubKey(subKey))
+                {
+                    if (k == null) return null;
+                    object o = k.GetValue(valueName);
+                    return o == null ? null : o.ToString();
+                }
+            }
+            catch { return null; }
+        }
+
+        /// <summary>逐项读回注册值；report 是给人看的清单，allOk 决定安装是否算成功。</summary>
+        static bool CheckRegistrationNow(bool pend64, bool pend32, out string report, out bool allOk)
+        {
+            var bad = new List<string>();
+            var parts = new List<string>();
+
+            string dll64 = ReadStr(@"SOFTWARE\Classes\CLSID\" + Clsid + @"\InprocServer32", null);
+            bool ok64 = !string.IsNullOrWhiteSpace(dll64) && (File.Exists(dll64) || pend64);
+            parts.Add("64 位组件" + (ok64 ? "√" : "×"));
+            if (!ok64) bad.Add("CLSID\\InprocServer32 = " + (string.IsNullOrWhiteSpace(dll64) ? "空" : dll64));
+
+            string dll32 = ReadStr(@"SOFTWARE\Classes\WOW6432Node\CLSID\" + Clsid + @"\InprocServer32", null);
+            bool ok32 = !string.IsNullOrWhiteSpace(dll32) && (File.Exists(dll32) || pend32);
+            parts.Add("32 位组件" + (ok32 ? "√" : "×"));
+            if (!ok32) bad.Add("WOW6432Node CLSID\\InprocServer32 = " + (string.IsNullOrWhiteSpace(dll32) ? "空" : dll32));
+
+            string root = ReadStr(@"SOFTWARE\WOW6432Node\Rime\Weasel", "WeaselRoot");
+            string inst = ReadStr(@"SOFTWARE\WOW6432Node\Rime\Weasel", "InstallDir");
+            bool okRoot = !string.IsNullOrWhiteSpace(root) && !string.IsNullOrWhiteSpace(inst);
+            parts.Add("安装目录" + (okRoot ? "√" : "×"));
+            if (!okRoot) bad.Add("Rime\\Weasel 的 WeaselRoot/InstallDir = " + (string.IsNullOrWhiteSpace(root) ? "空" : root) + " / " + (string.IsNullOrWhiteSpace(inst) ? "空" : inst));
+
+            string icon = ReadStr(@"SOFTWARE\Microsoft\CTF\TIP\" + Clsid + @"\LanguageProfile\0x00000804\" + ProfileGuid, "IconFile");
+            bool okIcon = !string.IsNullOrWhiteSpace(icon) && File.Exists(icon);
+            parts.Add("语言项" + (okIcon ? "√" : "×"));
+            if (!okIcon) bad.Add("语言项 IconFile = " + (string.IsNullOrWhiteSpace(icon) ? "空" : icon));
+
+            string prof = ReadStr(@"SOFTWARE\Microsoft\CTF\TIP\" + Clsid + @"\LanguageProfile\0x00000804", null);
+            bool okProf = prof != null || Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\CTF\TIP\" + Clsid + @"\LanguageProfile\0x00000804") != null;
+            if (!okProf) bad.Add("语言项 0x00000804 整块缺失");
+
+            allOk = ok64 && ok32 && okRoot && okIcon && okProf;
+            report = string.Join("、", parts.ToArray()) + (bad.Count == 0 ? "" : "；问题：" + string.Join("；", bad.ToArray()));
+            return allOk;
+        }
+
+        /// <summary>模板里只留简体大陆（0x00000804）；老版本装出来的 0404/0c04/1004/1404 一并清掉。</summary>
+        static int TrimLanguageProfiles()
+        {
+            int n = 0;
+            foreach (string lid in new string[] { "0x00000404", "0x00000c04", "0x00001004", "0x00001404" })
+            {
+                string sub = @"SOFTWARE\Microsoft\CTF\TIP\" + Clsid + @"\LanguageProfile\" + lid;
+                try
+                {
+                    using (RegistryKey k = Registry.LocalMachine.OpenSubKey(sub))
+                    {
+                        if (k == null) continue;
+                    }
+                    DeleteKey("HKLM\\" + sub);
+                    n++;
+                }
+                catch { }
+            }
+            return n;
         }
 
         // .reg 文件的 REG_SZ 字符串值里反斜杠不转义（对照 reg export 的原样输出：单反斜杠）。
